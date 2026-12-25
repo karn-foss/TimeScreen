@@ -1,0 +1,719 @@
+package com.example.ui.screens
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.PrivacyTip
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import com.example.R
+import com.example.data.DurationFormat
+import com.example.data.ReceiptFormatters
+import com.example.data.ReceiptPreferences
+import com.example.data.ReceiptThemeStyle
+import com.example.ui.components.ReceiptDashedDivider
+import com.example.ui.components.ReceiptThemeGrid
+import com.example.ui.components.TabletopBackground
+import com.example.ui.theme.LocalReceiptPalette
+import com.example.ui.theme.ReceiptTextStyles
+import kotlin.math.roundToInt
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RegisterScreen(
+    hasUsageAccess: Boolean,
+    archivedDaysCount: Int,
+    preferences: ReceiptPreferences,
+    resolveAppLabel: (String) -> String,
+    onBudgetChange: (Int) -> Unit,
+    onHeaderTitleChange: (String) -> Unit,
+    onDurationFormatChange: (DurationFormat) -> Unit,
+    onReceiptThemeChange: (ReceiptThemeStyle) -> Unit,
+    onDailyNotifToggle: (Boolean) -> Unit,
+    onSendTestBill: () -> Unit,
+    onNotifyMessage: (String) -> Unit,
+    onGroupByCourseChange: (Boolean) -> Unit,
+    onShowBarsChange: (Boolean) -> Unit,
+    onShowIconsChange: (Boolean) -> Unit,
+    onBundlePeeksChange: (Boolean) -> Unit,
+    onIncludeSelfChange: (Boolean) -> Unit,
+    onRestorePackage: (String) -> Unit,
+    onOpenUsageSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalReceiptPalette.current
+    val context = LocalContext.current
+    var showTitleDialog by remember { mutableStateOf(false) }
+    var showHiddenSheet by remember { mutableStateOf(false) }
+
+    val hasNotifPermission = {
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+    }
+    val permLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            onDailyNotifToggle(true)
+        } else {
+            onDailyNotifToggle(false)
+            onNotifyMessage(context.getString(R.string.notif_permission_needed))
+        }
+    }
+    val testBillPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            onSendTestBill()
+        } else {
+            onNotifyMessage(context.getString(R.string.notif_permission_needed))
+        }
+    }
+
+    TabletopBackground(modifier = modifier) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 560.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.register_title),
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = palette.ink,
+                    )
+                    Text(
+                        text = stringResource(R.string.register_subtitle),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.inkMuted,
+                    )
+                }
+            }
+
+            // Daily Budget Section
+            item {
+                SettingsCard(
+                    title = stringResource(R.string.setting_section_budget),
+                    modifier = Modifier.widthIn(max = 560.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.setting_budget_label),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = palette.ink,
+                        )
+                        Text(
+                            text = ReceiptFormatters.formatMinutesBudget(preferences.dailyBudgetMinutes),
+                            style = ReceiptTextStyles.LineItemBold,
+                            color = palette.sage,
+                        )
+                    }
+                    Slider(
+                        value = preferences.dailyBudgetMinutes.toFloat(),
+                        onValueChange = { raw ->
+                            val snapped = ((raw / 15f).roundToInt() * 15).coerceIn(30, 720)
+                            onBudgetChange(snapped)
+                        },
+                        valueRange = 30f..720f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = palette.ink,
+                            activeTrackColor = palette.ink,
+                            inactiveTrackColor = palette.rule,
+                        ),
+                        modifier = Modifier.testTag("budget_slider"),
+                    )
+                    val presets = listOf(60, 120, 180, 240, 360)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(presets) { mins ->
+                            FilterChip(
+                                selected = preferences.dailyBudgetMinutes == mins,
+                                onClick = { onBudgetChange(mins) },
+                                label = { Text("${mins / 60}h") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = palette.ink,
+                                    selectedLabelColor = palette.paper,
+                                ),
+                                modifier = Modifier.testTag("budget_preset_${mins}m"),
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Receipt Formatting Section
+            item {
+                SettingsCard(
+                    title = stringResource(R.string.setting_section_receipt),
+                    modifier = Modifier.widthIn(max = 560.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .clickable { showTitleDialog = true }
+                            .padding(vertical = 8.dp)
+                            .testTag("edit_header_title_row"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.setting_header_name),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = palette.ink,
+                            )
+                            Text(
+                                text = preferences.headerTitle,
+                                style = ReceiptTextStyles.Meta,
+                                color = palette.inkMuted,
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Outlined.Edit,
+                            contentDescription = stringResource(R.string.setting_header_name),
+                            tint = palette.inkMuted,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+
+                    ReceiptDashedDivider(color = palette.rule.copy(alpha = 0.55f))
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Text(
+                        text = stringResource(R.string.setting_duration_format),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = palette.ink,
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            DurationFormat.HM to R.string.format_hm,
+                            DurationFormat.MINUTES to R.string.format_minutes,
+                            DurationFormat.CLOCK to R.string.format_clock,
+                        ).forEach { (fmt, labelRes) ->
+                            FilterChip(
+                                selected = preferences.durationFormat == fmt,
+                                onClick = { onDurationFormatChange(fmt) },
+                                label = { Text(stringResource(labelRes)) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = palette.ink,
+                                    selectedLabelColor = palette.paper,
+                                ),
+                                modifier = Modifier.testTag("format_${fmt.id}_chip"),
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = stringResource(R.string.setting_paper_theme),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = palette.ink,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    ReceiptThemeGrid(
+                        selectedStyle = preferences.receiptThemeStyle,
+                        onSelectStyle = onReceiptThemeChange,
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+                    ReceiptDashedDivider(color = palette.rule.copy(alpha = 0.55f))
+
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.setting_group_courses),
+                        description = stringResource(R.string.setting_group_courses_desc),
+                        checked = preferences.groupByCourse,
+                        onCheckedChange = onGroupByCourseChange,
+                        testTag = "switch_group_courses",
+                    )
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.setting_show_bars),
+                        description = stringResource(R.string.setting_show_bars_desc),
+                        checked = preferences.showProportionalBars,
+                        onCheckedChange = onShowBarsChange,
+                        testTag = "switch_show_bars",
+                    )
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.setting_show_icons),
+                        description = stringResource(R.string.setting_show_icons_desc),
+                        checked = preferences.showAppIcons,
+                        onCheckedChange = onShowIconsChange,
+                        testTag = "switch_show_icons",
+                    )
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.setting_bundle_peeks),
+                        description = stringResource(R.string.setting_bundle_peeks_desc),
+                        checked = preferences.bundleQuickPeeks,
+                        onCheckedChange = onBundlePeeksChange,
+                        testTag = "switch_bundle_peeks",
+                    )
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.setting_include_self),
+                        description = stringResource(R.string.setting_include_self_desc),
+                        checked = preferences.includeSelfApp,
+                        onCheckedChange = onIncludeSelfChange,
+                        testTag = "switch_include_self",
+                    )
+                }
+            }
+
+            // Daily 22:00 Bill Notification Section
+            item {
+                val notifGranted = hasNotifPermission()
+                SettingsCard(
+                    title = stringResource(R.string.setting_section_notif),
+                    modifier = Modifier.widthIn(max = 560.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp)
+                            .clickable {
+                                val next = !preferences.dailyNotificationEnabled
+                                if (next && !hasNotifPermission() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    onDailyNotifToggle(next)
+                                }
+                            }
+                            .padding(vertical = 8.dp)
+                            .testTag("daily_notif_row"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.NotificationsActive,
+                            contentDescription = null,
+                            tint = if (preferences.dailyNotificationEnabled && notifGranted) palette.sage else palette.inkMuted,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.setting_daily_notif_title),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = palette.ink,
+                            )
+                            Text(
+                                text = stringResource(
+                                    when {
+                                        preferences.dailyNotificationEnabled && notifGranted ->
+                                            R.string.setting_daily_notif_on
+                                        preferences.dailyNotificationEnabled && !notifGranted ->
+                                            R.string.setting_daily_notif_denied
+                                        else -> R.string.setting_daily_notif_off
+                                    }
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (preferences.dailyNotificationEnabled && notifGranted) palette.sage else palette.inkMuted,
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Switch(
+                            checked = preferences.dailyNotificationEnabled && notifGranted,
+                            onCheckedChange = { next ->
+                                if (next && !hasNotifPermission() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    onDailyNotifToggle(next)
+                                }
+                            },
+                            modifier = Modifier.testTag("daily_notif_switch"),
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedButton(
+                        onClick = {
+                            if (!hasNotifPermission() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                testBillPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                onSendTestBill()
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("send_test_bill_button"),
+                    ) {
+                        Text(stringResource(R.string.action_send_test_bill))
+                    }
+                }
+            }
+
+            // Access & Privacy Section
+            item {
+                SettingsCard(
+                    title = stringResource(R.string.setting_section_privacy),
+                    modifier = Modifier.widthIn(max = 560.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .clickable(onClick = onOpenUsageSettings)
+                            .padding(vertical = 8.dp)
+                            .testTag("usage_access_settings_row"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = if (hasUsageAccess) Icons.Outlined.CheckCircle else Icons.Outlined.LockOpen,
+                            contentDescription = null,
+                            tint = if (hasUsageAccess) palette.sage else palette.crimson,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.setting_usage_access),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = palette.ink,
+                            )
+                            Text(
+                                text = stringResource(
+                                    if (hasUsageAccess) R.string.setting_access_granted
+                                    else R.string.setting_access_missing
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (hasUsageAccess) palette.sage else palette.crimson,
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Outlined.ChevronRight,
+                            contentDescription = null,
+                            tint = palette.inkFaint,
+                        )
+                    }
+
+                    ReceiptDashedDivider(color = palette.rule.copy(alpha = 0.55f))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .clickable { showHiddenSheet = true }
+                            .padding(vertical = 8.dp)
+                            .testTag("hidden_apps_row"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.VisibilityOff,
+                            contentDescription = null,
+                            tint = palette.inkMuted,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(
+                                    R.string.setting_hidden_apps,
+                                    preferences.hiddenPackages.size,
+                                ),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = palette.ink,
+                            )
+                            Text(
+                                text = stringResource(R.string.setting_hidden_apps_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.inkMuted,
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Outlined.ChevronRight,
+                            contentDescription = null,
+                            tint = palette.inkFaint,
+                        )
+                    }
+
+                    ReceiptDashedDivider(color = palette.rule.copy(alpha = 0.55f))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.History,
+                            contentDescription = null,
+                            tint = palette.sage,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.setting_history_title),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = palette.ink,
+                            )
+                            Text(
+                                text = stringResource(R.string.setting_history_desc, archivedDaysCount),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.inkMuted,
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.PrivacyTip,
+                            contentDescription = null,
+                            tint = palette.inkFaint,
+                            modifier = Modifier
+                                .size(16.dp)
+                                .padding(top = 2.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.setting_privacy_note),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.inkFaint,
+                        )
+                    }
+                }
+            }
+
+            item { Spacer(modifier = Modifier.height(14.dp)) }
+        }
+    }
+
+    if (showTitleDialog) {
+        var draft by remember(preferences.headerTitle) {
+            mutableStateOf(preferences.headerTitle)
+        }
+        AlertDialog(
+            onDismissRequest = { showTitleDialog = false },
+            containerColor = palette.paper,
+            titleContentColor = palette.ink,
+            textContentColor = palette.ink,
+            title = { Text(stringResource(R.string.setting_header_name)) },
+            text = {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { if (it.length <= 28) draft = it },
+                    singleLine = true,
+                    placeholder = { Text(stringResource(R.string.setting_header_hint)) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("header_title_input"),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onHeaderTitleChange(draft)
+                        showTitleDialog = false
+                    },
+                    modifier = Modifier.testTag("save_header_title_button"),
+                ) {
+                    Text(stringResource(R.string.action_save))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTitleDialog = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+
+    if (showHiddenSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showHiddenSheet = false },
+            containerColor = palette.paper,
+            contentColor = palette.ink,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 22.dp)
+                    .padding(bottom = 24.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.hidden_sheet_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = palette.ink,
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                if (preferences.hiddenPackages.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.hidden_sheet_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.inkMuted,
+                        modifier = Modifier.padding(vertical = 12.dp),
+                    )
+                } else {
+                    val hiddenList = preferences.hiddenPackages.toList().sorted()
+                    hiddenList.forEach { pkg ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 52.dp)
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = resolveAppLabel(pkg),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = palette.ink,
+                                )
+                                Text(
+                                    text = pkg,
+                                    style = ReceiptTextStyles.FooterFinePrint,
+                                    color = palette.inkFaint,
+                                )
+                            }
+                            TextButton(
+                                onClick = { onRestorePackage(pkg) },
+                                modifier = Modifier.testTag("restore_app_$pkg"),
+                            ) {
+                                Text(stringResource(R.string.hidden_sheet_restore))
+                            }
+                        }
+                        ReceiptDashedDivider(color = palette.rule.copy(alpha = 0.5f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsCard(
+    title: String,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val palette = LocalReceiptPalette.current
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = palette.paper,
+        tonalElevation = 2.dp,
+        shadowElevation = 3.dp,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+        ) {
+            Text(
+                text = title,
+                style = ReceiptTextStyles.CourseHeader,
+                color = palette.amber,
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SettingsSwitchRow(
+    title: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    testTag: String,
+) {
+    val palette = LocalReceiptPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 8.dp)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = palette.ink,
+            )
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.inkMuted,
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+        )
+    }
+}

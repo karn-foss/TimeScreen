@@ -1,0 +1,178 @@
+<resources>
+    <string name="app_name">TimeCheck</string>
+
+    <!-- Navigation -->
+    <string name="nav_check">Check</string>
+    <string name="nav_ledger">Ledger</string>
+    <string name="nav_register">Register</string>
+
+    <!-- Common Actions & Content Descriptions -->
+    <string name="action_reprint">Reprint</string>
+    <string name="action_share">Share Receipt</string>
+    <string name="action_previous_day">Previous day</string>
+    <string name="action_next_day">Next day</string>
+    <string name="action_jump_today">Today</string>
+    <string name="action_grant_access">Grant Usage Access</string>
+    <string name="action_open_settings">Open Settings</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_close">Close</string>
+    <string name="action_hide_app">Hide from Receipt</string>
+    <string name="action_show_app">Show on Receipt</string>
+    <string name="action_view_receipt">View Check</string>
+
+    <!-- Receipt Copy -->
+    <string name="receipt_default_title">TIMECHECK BISTRO</string>
+    <string name="receipt_subtitle">DAILY SCREEN TIME CHECK</string>
+    <string name="receipt_server_label">SERVER</string>
+    <string name="receipt_server_value">ANDROID OS</string>
+    <string name="receipt_table_label">DEVICE</string>
+    <string name="receipt_pickups_label">PICKUPS</string>
+    <string name="receipt_col_qty">QTY</string>
+    <string name="receipt_col_item">ITEM</string>
+    <string name="receipt_col_time">TIME</string>
+    <string name="receipt_subtotal">SUBTOTAL</string>
+    <string name="receipt_quick_peeks">QUICK PEEKS (&lt;1M)</string>
+    <string name="receipt_daily_budget">DAILY BUDGET</string>
+    <string name="receipt_remaining">LEFT ON TAB</string>
+    <string name="receipt_over_budget">OVER BUDGET</string>
+    <string name="receipt_total_due">TOTAL TIME</string>
+    <string name="receipt_footer_thanks">Thank you for being mindful!</string>
+    <string name="receipt_footer_note">ALL TOTALS CALCULATED LOCALLY ON DEVICE</string>
+    <string name="receipt_stamp_under">WITHIN BUDGET</string>
+    <string name="receipt_stamp_over">OVER TAB</string>
+    <string name="receipt_stamp_empty">NO ORDERS</string>
+    <string name="receipt_stamp_pending">CHECK CLOSED</string>
+    <string name="receipt_stamp_light">LIGHT DAY</string>
+    <string name="receipt_quick_peeks_note">Bundled apps under 1 min</string>
+    <string name="receipt_share_chooser">Share Screen Time Receipt</string>
+    <string name="receipt_share_error">Could not export receipt image.</string>
+    <string name="receipt_filter_all">Flat</string>
+    <string name="receipt_filter_courses">Courses</string>
+    <string name="receipt_filter_peeks">Hide &lt;1m</string>
+
+    <!-- Course Categories -->
+    <string name="course_appetizers">APPETIZERS · COMMS</string>
+    <string name="course_mains">MAINS · SOCIAL &amp; MEDIA</string>
+    <string name="course_sides">SIDES · WORK &amp; WEB</string>
+    <string name="course_house">HOUSE · UTILITIES</string>
+
+    <!-- Permission Screen -->
+    <string name="perm_badge">ACCESS REQUIRED</string>
+    <string name="perm_title">Open Your Daily Check</string>
+    <string name="perm_body">TimeCheck reads Android Usage Access strictly on your device to itemize daily app totals like a restaurant receipt. Nothing leaves your phone.</string>
+    <string name="perm_step_1">1. Tap Grant Usage Access below</string>
+    <string name="perm_step_2">2. Select TimeCheck in the system list</string>
+    <string name="perm_step_3">3. Toggle Permit usage access on &amp; return</string>
+    <string name="perm_hero_desc">Illustration of a vintage thermal receipt printer on a cafe table</string>
+
+    <!-- Empty Day State -->
+    <string name="empty_day_title">Kitchen Just Opened</string>
+    <string name="empty_day_body">No app usage recorded for this date yet. Use a few apps, then pull down or tap Reprint.</string>
+    <string name="empty_day_image_desc">Illustration of a brass receipt spike and blank guest check pad</string>
+
+    <!-- Session Detail Sheet -->
+    <string name="detail_kitchen_ticket">KITCHEN TICKET</string>
+    <string name="detail_total_served">TOTAL SERVED</string>
+    <string name="detail_share_of_tab">SHARE OF TAB</string>
+    <string name="detail_times_opened">ORDERS (OPENS)</string>
+    <string name="detail_avg_session">AVG SITTING</string>
+    <string name="detail_sessions_title">CHRONOLOGICAL LOG</string>
+    <string name="detail_no_sessions">Individual session timestamps unavailable for this entry.</string>
+
+    <!-- Ledger Screen -->
+    <string name="ledger_title">Past Checks</string>
+    <string name="ledger_subtitle">Up to 1 year of daily totals kept on device</string>
+    <string name="ledger_range_weekly">Weekly</string>
+    <string name="ledger_range_monthly">Monthly</string>
+    <string name="ledger_range_yearly">1 Year</string>
+    <string name="ledger_total">PERIOD TOTAL</string>
+    <string name="ledger_average">DAILY AVG</string>
+    <string name="ledger_under_days">ON BUDGET</string>
+    <string name="ledger_peak_day">HEAVIEST TAB</string>
+    <string name="ledger_chart_title_weekly">WEEKLY TAB HISTORY</string>
+    <string name="ledger_chart_title_monthly">MONTHLY TAB HISTORY (30 DAYS)</string>
+    <string name="ledger_chart_title_yearly">YEARLY ARCHIVE (12 MONTHS)</string>
+    <string name="ledger_budget_line">Budget</string>
+    <string name="ledger_stub_items">%1$d items</string>
+    <string name="ledger_stub_empty">No activity logged</string>
+    <string name="ledger_archive_badge">%1$d / 365 days saved locally</string>
+    <string name="ledger_monthly_stub_days">%1$d active days</string>
+    <string name="ledger_monthly_avg_fmt">avg %1$s/day</string>
+
+    <!-- Week-over-Week Comparison -->
+    <string name="comparison_label">VS LAST %1$s</string>
+    <string name="comparison_more">Used %1$d%% more than last week on this day</string>
+    <string name="comparison_less">Used %1$d%% less than last week on this day</string>
+    <string name="comparison_same">Same usage as last week on this day</string>
+    <string name="comparison_no_data">No usage recorded last week on this day</string>
+    <string name="comparison_last_week_ref">Last %1$s: %2$s</string>
+    <string name="setting_history_title">1-Year History Archive</string>
+    <string name="setting_history_desc">%1$d days saved on-device · Auto-prunes after 365 days</string>
+    <string name="receipt_archived_badge">ARCHIVED SUMMARY</string>
+    <string name="receipt_archived_note">Detailed app breakdown expired from Android system logs, but your daily total is preserved in TimeCheck\'s 1-year archive.</string>
+
+    <!-- Register / Settings Screen -->
+    <string name="register_title">Register</string>
+    <string name="register_subtitle">Receipt style, budget &amp; privacy</string>
+    <string name="setting_section_budget">DAILY BUDGET</string>
+    <string name="setting_budget_label">Daily Screen Time Cap</string>
+    <string name="setting_section_receipt">RECEIPT FORMAT</string>
+    <string name="setting_header_name">Header Title</string>
+    <string name="setting_header_hint">e.g. TIMECHECK BISTRO</string>
+    <string name="setting_duration_format">Time Format</string>
+    <string name="format_hm">1h 24m</string>
+    <string name="format_minutes">84m</string>
+    <string name="format_clock">01:24</string>
+    <string name="setting_group_courses">Group by Course</string>
+    <string name="setting_group_courses_desc">Sort apps into Appetizers, Mains, Sides &amp; House</string>
+    <string name="setting_show_bars">Proportional Ink Bars</string>
+    <string name="setting_show_bars_desc">Draw subtle meter lines beneath each item</string>
+    <string name="setting_show_icons">App Icons on Receipt</string>
+    <string name="setting_show_icons_desc">Display monochrome app emblems beside names</string>
+    <string name="setting_bundle_peeks">Bundle Quick Peeks</string>
+    <string name="setting_bundle_peeks_desc">Roll apps used under 1 min into one line item</string>
+    <string name="setting_paper_theme">Receipt Theme</string>
+    <string name="theme_classic">Classic</string>
+    <string name="theme_classic_sub">Cream Bistro</string>
+    <string name="theme_espresso">Espresso</string>
+    <string name="theme_espresso_sub">Night Slate</string>
+    <string name="theme_sakura">Sakura</string>
+    <string name="theme_sakura_sub">Blush Washi</string>
+    <string name="theme_matcha">Matcha</string>
+    <string name="theme_matcha_sub">Sage Cotton</string>
+    <string name="theme_blueprint">Blueprint</string>
+    <string name="theme_blueprint_sub">Drafting Blue</string>
+    <string name="theme_golden">Golden</string>
+    <string name="theme_golden_sub">Retro Diner</string>
+    <string name="action_choose_theme">Choose receipt theme</string>
+    <string name="sheet_themes_title">Choose Receipt Theme</string>
+
+    <!-- Daily 22:00 Notification -->
+    <string name="setting_section_notif">DAILY BILL ALERT</string>
+    <string name="setting_daily_notif_title">Nightly Receipt at 22:00</string>
+    <string name="setting_daily_notif_on">Scheduled daily at 10:00 PM (22:00)</string>
+    <string name="setting_daily_notif_off">Get today\'s itemized bill every night at 22:00</string>
+    <string name="setting_daily_notif_denied">Notification permission required</string>
+    <string name="action_send_test_bill">Send Test Bill Now</string>
+    <string name="notif_test_sent">Today\'s bill notification sent!</string>
+    <string name="notif_permission_needed">Allow notifications to receive your 22:00 daily bill.</string>
+    <string name="notif_channel_name">Daily Bill at 22:00</string>
+    <string name="notif_channel_desc">Summarizes your daily screen time check every night at 22:00.</string>
+    <string name="notif_bill_title">Today\'s Check · %1$s</string>
+    <string name="notif_bill_title_empty">TimeCheck · Daily Check</string>
+    <string name="notif_access_needed">Grant Usage Access to view tonight\'s bill</string>
+
+    <string name="setting_section_privacy">ACCESS &amp; FILTERS</string>
+    <string name="setting_usage_access">Usage Access</string>
+    <string name="setting_access_granted">Granted · Reading live stats</string>
+    <string name="setting_access_missing">Not granted · Tap to open settings</string>
+    <string name="setting_hidden_apps">Hidden Apps (%1$d)</string>
+    <string name="setting_hidden_apps_desc">Manage apps excluded from your daily check</string>
+    <string name="setting_privacy_note">100% on-device. TimeCheck never uploads usage logs, collects accounts, or connects to the internet.</string>
+    <string name="hidden_sheet_title">Excluded Apps</string>
+    <string name="hidden_sheet_empty">No apps are currently hidden. Tap any app on your receipt and choose Hide from Receipt.</string>
+    <string name="hidden_sheet_restore">Restore</string>
+    <string name="setting_include_self">Include TimeCheck Itself</string>
+    <string name="setting_include_self_desc">Count time spent reading your receipts</string>
+</resources>
