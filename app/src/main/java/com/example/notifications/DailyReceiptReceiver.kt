@@ -35,6 +35,7 @@ class DailyReceiptReceiver : BroadcastReceiver() {
                 val prefs = prefsRepo.getCurrentPreferences()
                 if (prefs.dailyNotificationEnabled) {
                     postTodayBillNotification(context)
+                    com.example.widgets.ReceiptWidgetUpdater.updateAllWidgets(context)
                     // Reschedule tomorrow's 22:00 check
                     DailyBillScheduler.scheduleDaily22(context)
                 }

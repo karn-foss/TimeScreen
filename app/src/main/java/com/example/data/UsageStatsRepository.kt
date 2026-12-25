@@ -30,6 +30,22 @@ class UsageStatsRepository(private val context: Context) {
     private val iconCache = ConcurrentHashMap<String, ImageBitmap>()
     private val courseCache = ConcurrentHashMap<String, UsageCourse>()
 
+    private val launchablePackages: Set<String> by lazy {
+        val intent = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_LAUNCHER)
+        }
+        val resolveInfos = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            packageManager.queryIntentActivities(
+                intent,
+                PackageManager.ResolveInfoFlags.of(0L)
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            packageManager.queryIntentActivities(intent, 0)
+        }
+        resolveInfos.mapNotNull { it.activityInfo?.packageName }.toSet()
+    }
+
     private val launcherPackages: Set<String> by lazy {
         val intent = Intent(Intent.ACTION_MAIN).apply {
             addCategory(Intent.CATEGORY_HOME)
@@ -47,6 +63,37 @@ class UsageStatsRepository(private val context: Context) {
             "com.android.systemui",
             "android",
         )
+    }
+
+    /**
+     * Keeps only real user apps and named, launchable system apps (e.g. Settings, Phone, Camera).
+     * Excludes raw `com.xxx` fallback labels and internal background system packages.
+     */
+    private fun isVisibleApp(packageName: String): Boolean {
+        if (packageName in launcherPackages) return false
+        val label = resolveAppLabel(packageName).trim()
+        if (label.isEmpty()) return false
+        if (label.startsWith("com.", ignoreCase = true) ||
+            label.startsWith("org.", ignoreCase = true) ||
+            label.startsWith("android.", ignoreCase = true)
+        ) {
+            return false
+        }
+        // Reject raw dotted package names that slipped through as labels
+        if (label.count { it == '.' } >= 2 && !label.contains(' ')) return false
+
+        // Keep if it is a launchable app OR explicitly resolved as a real user app / named system app
+        if (packageName in launchablePackages) return true
+
+        return try {
+            val info = getApplicationInfoSafe(packageName)
+            val isSystem = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+            val isUpdatedSystem = (info.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+            // Non-launchable pure system components are excluded; user apps with real names are kept
+            !isSystem || isUpdatedSystem && packageManager.getLaunchIntentForPackage(packageName) != null
+        } catch (_: Exception) {
+            false
+        }
     }
 
     fun hasUsageAccess(): Boolean {
@@ -101,6 +148,7 @@ class UsageStatsRepository(private val context: Context) {
 
         val (items, isFallback) = if (eventResult.sessionsByPackage.isNotEmpty()) {
             val built = eventResult.sessionsByPackage.entries.mapNotNull { (pkg, sessions) ->
+                if (!isVisibleApp(pkg)) return@mapNotNull null
                 val total = sessions.sumOf { it.durationMs }
                 if (total < 1_000L) return@mapNotNull null
                 AppUsageLineItem(
@@ -115,6 +163,7 @@ class UsageStatsRepository(private val context: Context) {
             built to false
         } else {
             val fallback = queryDailyAggregateFallback(startMs, endMs, excluded)
+                .filter { isVisibleApp(it.packageName) }
             fallback to fallback.isNotEmpty()
         }
 
@@ -168,10 +217,13 @@ class UsageStatsRepository(private val context: Context) {
             EventQueryResult(emptyMap(), 0)
         }
         val totals = if (eventResult.sessionsByPackage.isNotEmpty()) {
-            eventResult.sessionsByPackage.mapValues { (_, list) -> list.sumOf { it.durationMs } }
+            eventResult.sessionsByPackage
+                .filterKeys { isVisibleApp(it) }
+                .mapValues { (_, list) -> list.sumOf { it.durationMs } }
                 .filterValues { it >= 1_000L }
         } else {
             queryDailyAggregateFallback(startMs, endMs, excluded)
+                .filter { isVisibleApp(it.packageName) }
                 .associate { it.packageName to it.totalTimeMs }
         }
         val topEntry = totals.maxByOrNull { it.value }

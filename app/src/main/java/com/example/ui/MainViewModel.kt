@@ -27,6 +27,7 @@ import com.example.data.db.TimeCheckDatabase
 import com.example.notifications.DailyBillScheduler
 import com.example.notifications.DailyReceiptReceiver
 import com.example.share.ReceiptImageRenderer
+import com.example.widgets.ReceiptWidgetUpdater
 import java.util.Calendar
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -93,6 +94,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (prefs.dailyNotificationEnabled) {
                     DailyBillScheduler.scheduleDaily22(application)
                 }
+                ReceiptWidgetUpdater.updateAllWidgets(application)
                 if (filterChanged && _uiState.value.hasUsageAccess) {
                     loadReceipt(isManualRefresh = false)
                     loadLedger(syncFromSystem = true)
@@ -358,6 +360,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     isRefreshing = false,
                     printRevision = it.printRevision + 1,
                 )
+            }
+            if (offset == 0) {
+                ReceiptWidgetUpdater.updateAllWidgets(getApplication())
             }
         }
     }
