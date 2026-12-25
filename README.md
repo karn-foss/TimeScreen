@@ -9,7 +9,7 @@
 - **Week-over-Week Comparison:** Shows percentage changes compared to the same weekday last week directly on your receipt, ledger banner, and exported PNG.
 - **6 Themed Receipts:** Switch between **Classic**, **Espresso**, **Sakura**, **Matcha**, **Blueprint**, and **Golden** thermal styles.
 - **Daily 22:00 Bill Alert:** Optional nightly notification at 10:00 PM with today's total, top apps, and weekly comparison (with reboot persistence and an instant test button).
-- **Home Screen Widgets:** Includes a compact 3×1 ticker and an itemized 4×2 mini check widget, synced to your active theme.
+- **Home Screen Widgets:** Includes a compact ticker, itemized mini check, and retro diner widget — all freely resizable and responsive to width and height.
 - **Receipt Image Sharing:** Export and share high-resolution PNG receipts straight from your device with zero storage permissions.
 
 ## Privacy
@@ -24,5 +24,6 @@ All screen time data and history are processed and stored 100% locally on your d
 
 ## Version
 
+- **v1.0.2** — Added the retro diner widget, made all widgets freely resizable with dynamic row counts, removed unused dependencies, enabled release shrinking, and optimized rendering and usage queries.
 - **v1.0.1** — Added theme-matched home screen widgets, filtered out raw `com.xxx` system packages, fixed multi-activity/System UI usage mismatches, and enabled counting TimeCheck itself by default.
 - **v1.0.0** — Initial release.

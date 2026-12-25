@@ -3,23 +3,19 @@ package com.example.widgets
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
+import android.os.Bundle
 
 class TimeCheckCompactWidgetProvider : AppWidgetProvider() {
-    override fun onUpdate(
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        runWidgetAsync { ReceiptWidgetUpdater.updateAllWidgets(context) }
+    }
+
+    override fun onAppWidgetOptionsChanged(
         context: Context,
         appWidgetManager: AppWidgetManager,
-        appWidgetIds: IntArray,
+        appWidgetId: Int,
+        newOptions: Bundle,
     ) {
-        val pending = goAsync()
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                ReceiptWidgetUpdater.updateAllWidgets(context)
-            } finally {
-                pending.finish()
-            }
-        }
+        runWidgetAsync { ReceiptWidgetUpdater.updateSingleWidget(context, appWidgetId, newOptions) }
     }
 }

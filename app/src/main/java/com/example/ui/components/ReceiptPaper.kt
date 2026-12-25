@@ -12,9 +12,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -75,6 +76,23 @@ class PerforatedReceiptShape(
     }
 }
 
+private const val SPECKLE_COUNT = 140
+private val TABLETOP_SPECKLES: FloatArray = FloatArray(SPECKLE_COUNT * 3).also { arr ->
+    var seed = 1337L
+    for (i in 0 until SPECKLE_COUNT) {
+        seed = seed * 6364136223846793005L + 1442695040888963407L
+        arr[i * 3] = ((seed ushr 16) and 0xFFFF).toFloat() / 65535f
+        seed = seed * 6364136223846793005L + 1442695040888963407L
+        arr[i * 3 + 1] = ((seed ushr 16) and 0xFFFF).toFloat() / 65535f
+        arr[i * 3 + 2] = if (i % 7 == 0) 2.2f else 1.2f
+    }
+}
+
+private val LightSpeckleColor = Color(0xFF5D5040).copy(alpha = 0.055f)
+private val DarkSpeckleColor = Color.White.copy(alpha = 0.025f)
+private val LightBandColor = Color(0xFF7D6E59).copy(alpha = 0.03f)
+private val DarkBandColor = Color.White.copy(alpha = 0.015f)
+
 /**
  * Warm travertine or dark espresso tabletop canvas with subtle radial lighting and tactile speckles.
  */
@@ -84,47 +102,38 @@ fun TabletopBackground(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val palette = LocalReceiptPalette.current
+    val bgBrush = remember(palette.tabletopTop, palette.tabletopBottom) {
+        Brush.verticalGradient(colors = listOf(palette.tabletopTop, palette.tabletopBottom))
+    }
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(palette.tabletopTop, palette.tabletopBottom)
-                )
-            )
-            .drawBehind {
-                // Soft overhead cafe lamp spotlight
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = if (palette.isPaperDark) 0.05f else 0.22f),
-                            Color.Transparent,
-                        ),
-                        center = Offset(size.width * 0.5f, size.height * 0.14f),
-                        radius = size.maxDimension * 0.65f,
+            .background(bgBrush)
+            .drawWithCache {
+                val center = Offset(size.width * 0.5f, size.height * 0.14f)
+                val radius = size.maxDimension * 0.65f
+                val lampBrush = Brush.radialGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = if (palette.isPaperDark) 0.05f else 0.22f),
+                        Color.Transparent,
                     ),
-                    radius = size.maxDimension * 0.65f,
-                    center = Offset(size.width * 0.5f, size.height * 0.14f),
+                    center = center,
+                    radius = radius,
                 )
-                // Subtle stone/linen grain speckles (deterministic coordinates)
-                val dotColor = if (palette.isPaperDark) {
-                    Color.White.copy(alpha = 0.025f)
-                } else {
-                    Color(0xFF5D5040).copy(alpha = 0.055f)
-                }
-                var seed = 1337L
-                val count = 140
-                for (i in 0 until count) {
-                    seed = (seed * 6364136223846793005L + 1442695040888963407L)
-                    val rx = ((seed ushr 16) and 0xFFFF).toFloat() / 65535f
-                    seed = (seed * 6364136223846793005L + 1442695040888963407L)
-                    val ry = ((seed ushr 16) and 0xFFFF).toFloat() / 65535f
-                    val radius = if (i % 7 == 0) 2.2f else 1.2f
-                    drawCircle(
-                        color = dotColor,
-                        radius = radius,
-                        center = Offset(rx * size.width, ry * size.height),
-                    )
+                val dotColor = if (palette.isPaperDark) DarkSpeckleColor else LightSpeckleColor
+                onDrawBehind {
+                    drawCircle(brush = lampBrush, radius = radius, center = center)
+                    for (i in 0 until SPECKLE_COUNT) {
+                        val base = i * 3
+                        drawCircle(
+                            color = dotColor,
+                            radius = TABLETOP_SPECKLES[base + 2],
+                            center = Offset(
+                                TABLETOP_SPECKLES[base] * size.width,
+                                TABLETOP_SPECKLES[base + 1] * size.height,
+                            ),
+                        )
+                    }
                 }
             },
         content = content,
@@ -143,7 +152,9 @@ fun ReceiptPaperSheet(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val palette = LocalReceiptPalette.current
-    val shape = PerforatedReceiptShape(toothWidth = toothWidth, toothHeight = toothHeight)
+    val shape = remember(toothWidth, toothHeight) {
+        PerforatedReceiptShape(toothWidth = toothWidth, toothHeight = toothHeight)
+    }
 
     Box(
         modifier = modifier
@@ -155,36 +166,26 @@ fun ReceiptPaperSheet(
                 spotColor = Color.Black.copy(alpha = 0.22f),
             )
             .background(palette.paper, shape)
-            .drawBehind {
-                // Very faint horizontal thermal paper roll banding
-                val bandColor = if (palette.isPaperDark) {
-                    Color.White.copy(alpha = 0.015f)
-                } else {
-                    Color(0xFF7D6E59).copy(alpha = 0.03f)
-                }
+            .drawWithCache {
+                val bandColor = if (palette.isPaperDark) DarkBandColor else LightBandColor
                 val step = 18.dp.toPx()
-                var y = step
-                while (y < size.height) {
-                    drawLine(
-                        color = bandColor,
-                        start = Offset(0f, y),
-                        end = Offset(size.width, y),
-                        strokeWidth = 1f,
-                    )
-                    y += step * 2.5f
-                }
-                // Faint top fold shadow right under upper teeth
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Black.copy(alpha = if (palette.isPaperDark) 0.14f else 0.045f),
-                            Color.Transparent,
-                        ),
-                        startY = 0f,
-                        endY = 26.dp.toPx(),
+                val foldHeight = 26.dp.toPx()
+                val foldBrush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color.Black.copy(alpha = if (palette.isPaperDark) 0.14f else 0.045f),
+                        Color.Transparent,
                     ),
-                    size = Size(size.width, 26.dp.toPx()),
+                    startY = 0f,
+                    endY = foldHeight,
                 )
+                onDrawBehind {
+                    var y = step
+                    while (y < size.height) {
+                        drawLine(bandColor, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
+                        y += step * 2.5f
+                    }
+                    drawRect(brush = foldBrush, size = Size(size.width, foldHeight))
+                }
             },
         content = content,
     )
@@ -198,23 +199,19 @@ fun ReceiptDashedDivider(
     gapLength: Dp = 4.dp,
     strokeWidth: Dp = 1.dp,
 ) {
-    Canvas(
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .height(strokeWidth + 2.dp)
-    ) {
-        val y = size.height / 2f
-        drawLine(
-            color = color,
-            start = Offset(0f, y),
-            end = Offset(size.width, y),
-            strokeWidth = strokeWidth.toPx(),
-            pathEffect = PathEffect.dashPathEffect(
-                floatArrayOf(dashLength.toPx(), gapLength.toPx()),
-                0f
-            ),
-        )
-    }
+            .drawWithCache {
+                val sw = strokeWidth.toPx()
+                val effect = PathEffect.dashPathEffect(floatArrayOf(dashLength.toPx(), gapLength.toPx()), 0f)
+                val y = size.height / 2f
+                onDrawBehind {
+                    drawLine(color, Offset(0f, y), Offset(size.width, y), strokeWidth = sw, pathEffect = effect)
+                }
+            }
+    )
 }
 
 @Composable
@@ -272,6 +269,23 @@ fun VintageRubberStamp(
     }
 }
 
+internal fun buildBarcodeBars(payload: String): FloatArray {
+    val totalBars = 6 + payload.length * 6
+    val bars = FloatArray(totalBars)
+    bars[0] = 2f; bars[1] = 2f; bars[2] = 2f
+    var idx = 3
+    var hash = 2166136261L
+    for (ch in payload) {
+        hash = (hash xor ch.code.toLong()) * 16777619L
+        val b = (hash and 0xFF).toInt()
+        for (bit in 0 until 6) {
+            bars[idx++] = if (((b shr bit) and 1) == 1) 2.5f else 1.1f
+        }
+    }
+    bars[idx++] = 2f; bars[idx++] = 2f; bars[idx] = 2f
+    return bars
+}
+
 /**
  * Deterministic thermal barcode footer generated from date key + check number + total minutes.
  */
@@ -282,34 +296,21 @@ fun ThermalBarcode(
     color: Color = LocalReceiptPalette.current.ink,
     height: Dp = 44.dp,
 ) {
+    val bars = remember(payload) { buildBarcodeBars(payload) }
+    val totalUnits = remember(bars) { bars.sum() }
+    val barColor = color.copy(alpha = 0.88f)
     Canvas(
         modifier = modifier
             .fillMaxWidth(0.76f)
             .height(height)
     ) {
-        val bars = mutableListOf<Float>()
-        // Guard start bars
-        bars.addAll(listOf(2f, 2f, 2f))
-        var hash = 2166136261L
-        for (ch in payload) {
-            hash = (hash xor ch.code.toLong()) * 16777619L
-            val b = (hash and 0xFF).toInt()
-            for (bit in 0 until 6) {
-                val widthFactor = if (((b shr bit) and 1) == 1) 2.5f else 1.1f
-                bars.add(widthFactor)
-            }
-        }
-        // Guard end bars
-        bars.addAll(listOf(2f, 2f, 2f))
-
-        val totalUnits = bars.sum()
         val unitWidth = size.width / totalUnits
         var x = 0f
-        bars.forEachIndexed { idx, w ->
-            val barW = w * unitWidth
-            if (idx % 2 == 0) {
+        for (idx in bars.indices) {
+            val barW = bars[idx] * unitWidth
+            if ((idx and 1) == 0) {
                 drawRect(
-                    color = color.copy(alpha = 0.88f),
+                    color = barColor,
                     topLeft = Offset(x, 0f),
                     size = Size(barW.coerceAtLeast(1f), size.height),
                 )

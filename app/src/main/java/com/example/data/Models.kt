@@ -3,7 +3,6 @@ package com.example.data
 import androidx.compose.runtime.Immutable
 import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Date
 import java.util.Locale
 
 enum class UsageCourse(val sortOrder: Int) {
@@ -175,19 +174,25 @@ enum class AppTab {
 }
 
 object ReceiptFormatters {
-    fun dateKey(calendar: Calendar): String {
-        val fmt = SimpleDateFormat("yyyyMMdd", Locale.US)
-        return fmt.format(calendar.time)
+    private val formatters = object : ThreadLocal<HashMap<String, SimpleDateFormat>>() {
+        override fun initialValue(): HashMap<String, SimpleDateFormat> = HashMap(8)
     }
 
-    fun startOfDay(offsetDaysFromToday: Int): Calendar {
-        return Calendar.getInstance().apply {
-            add(Calendar.DAY_OF_YEAR, offsetDaysFromToday)
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
+    private fun formatter(pattern: String, locale: Locale): SimpleDateFormat {
+        val map = formatters.get()!!
+        val key = "$pattern|${locale.toLanguageTag()}"
+        return map[key] ?: SimpleDateFormat(pattern, locale).also { map[key] = it }
+    }
+
+    fun dateKey(calendar: Calendar): String =
+        formatter("yyyyMMdd", Locale.US).format(calendar.time)
+
+    fun startOfDay(offsetDaysFromToday: Int): Calendar = Calendar.getInstance().apply {
+        add(Calendar.DAY_OF_YEAR, offsetDaysFromToday)
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
     }
 
     fun endOfDay(startOfDay: Calendar): Long {
@@ -198,49 +203,33 @@ object ReceiptFormatters {
         return minOf(end, now)
     }
 
-    fun checkNumber(calendar: Calendar): String {
-        val fmt = SimpleDateFormat("MMdd", Locale.US)
-        return "#${fmt.format(calendar.time)}"
-    }
+    fun checkNumber(calendar: Calendar): String =
+        "#${formatter("MMdd", Locale.US).format(calendar.time)}"
 
-    fun displayDate(millis: Long): String {
-        val fmt = SimpleDateFormat("EEE, MMM d", Locale.getDefault())
-        return fmt.format(Date(millis))
-    }
+    fun displayDate(millis: Long): String =
+        formatter("EEE, MMM d", Locale.getDefault()).format(millis)
 
-    fun receiptDate(millis: Long): String {
-        val fmt = SimpleDateFormat("MMM dd, yyyy", Locale.US)
-        return fmt.format(Date(millis)).uppercase(Locale.US)
-    }
+    fun receiptDate(millis: Long): String =
+        formatter("MMM dd, yyyy", Locale.US).format(millis).uppercase(Locale.US)
 
-    fun shortWeekday(millis: Long): String {
-        val fmt = SimpleDateFormat("EEE", Locale.getDefault())
-        return fmt.format(Date(millis)).uppercase(Locale.getDefault())
-    }
+    fun shortWeekday(millis: Long): String =
+        formatter("EEE", Locale.getDefault()).format(millis).uppercase(Locale.getDefault())
 
-    fun dayNumber(millis: Long): String {
-        val fmt = SimpleDateFormat("d", Locale.getDefault())
-        return fmt.format(Date(millis))
-    }
+    fun dayNumber(millis: Long): String =
+        formatter("d", Locale.getDefault()).format(millis)
 
-    fun monthKey(millis: Long): String {
-        val fmt = SimpleDateFormat("yyyyMM", Locale.US)
-        return fmt.format(Date(millis))
-    }
+    fun monthKey(millis: Long): String =
+        formatter("yyyyMM", Locale.US).format(millis)
 
-    fun monthShortLabel(millis: Long): String {
-        val fmt = SimpleDateFormat("MMM", Locale.getDefault())
-        return fmt.format(Date(millis)).uppercase(Locale.getDefault()).take(1)
-    }
+    fun monthShortLabel(millis: Long): String =
+        formatter("MMM", Locale.getDefault()).format(millis).uppercase(Locale.getDefault()).take(1)
 
-    fun monthFullLabel(millis: Long): String {
-        val fmt = SimpleDateFormat("MMMM yyyy", Locale.getDefault())
-        return fmt.format(Date(millis))
-    }
+    fun monthFullLabel(millis: Long): String =
+        formatter("MMMM yyyy", Locale.getDefault()).format(millis)
 
     fun sessionTimeRange(startMs: Long, endMs: Long): String {
-        val fmt = SimpleDateFormat("h:mm a", Locale.getDefault())
-        return "${fmt.format(Date(startMs))} – ${fmt.format(Date(endMs))}"
+        val fmt = formatter("h:mm a", Locale.getDefault())
+        return "${fmt.format(startMs)} – ${fmt.format(endMs)}"
     }
 
     fun formatDuration(

@@ -181,4 +181,6 @@
     <string name="widget_compact_desc">Compact daily screen time total with budget status and weekly % delta.</string>
     <string name="widget_bill_label">TimeCheck Mini Check</string>
     <string name="widget_bill_desc">Itemized daily receipt showing your top 4 apps, total time, and weekly comparison.</string>
+    <string name="widget_retro_label">TimeCheck Retro Diner</string>
+    <string name="widget_retro_desc">Vintage 80s diner guest check widget with aged parchment paper, crimson banner, and top 3 apps.</string>
 </resources>

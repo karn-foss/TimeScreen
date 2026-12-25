@@ -72,7 +72,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _snackbarEvents = MutableSharedFlow<String>()
     val snackbarEvents: SharedFlow<String> = _snackbarEvents.asSharedFlow()
 
-    private var lastFilterSignature: String = ""
+    private var lastFilterSig: Pair<Boolean, Set<String>>? = null
+    private var lastWidgetSig: String? = null
+    private var lastNotifEnabled: Boolean? = null
 
     init {
         val granted = usageRepo.hasUsageAccess()
@@ -86,19 +88,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             prefsRepo.preferencesFlow.collect { prefs ->
-                val filterSig = "${prefs.includeSelfApp}|${prefs.hiddenPackages.sorted().joinToString(",")}"
-                val filterChanged = lastFilterSignature.isNotEmpty() && lastFilterSignature != filterSig
+                val filterSig = prefs.includeSelfApp to prefs.hiddenPackages
+                val prevFilter = lastFilterSig
+                val filterChanged = prevFilter != null && prevFilter != filterSig
+                lastFilterSig = filterSig
+
+                val widgetSig = "${prefs.receiptThemeStyle}|${prefs.headerTitle}|${prefs.durationFormat}|${prefs.dailyBudgetMinutes}|${prefs.includeSelfApp}|${prefs.hiddenPackages.hashCode()}"
+                val prevWidget = lastWidgetSig
+                val widgetChanged = prevWidget != null && prevWidget != widgetSig
+                lastWidgetSig = widgetSig
+
                 val budgetChanged = _uiState.value.preferences.dailyBudgetMinutes != prefs.dailyBudgetMinutes
-                lastFilterSignature = filterSig
                 _uiState.update { it.copy(preferences = prefs) }
-                if (prefs.dailyNotificationEnabled) {
+
+                if (prefs.dailyNotificationEnabled && lastNotifEnabled != true) {
                     DailyBillScheduler.scheduleDaily22(application)
                 }
-                ReceiptWidgetUpdater.updateAllWidgets(application)
+                lastNotifEnabled = prefs.dailyNotificationEnabled
+
+                if (widgetChanged || (prevWidget == null && !granted)) {
+                    ReceiptWidgetUpdater.updateAllWidgets(application)
+                }
                 if (filterChanged && _uiState.value.hasUsageAccess) {
                     loadReceipt(isManualRefresh = false)
                     loadLedger(syncFromSystem = true)
-                } else if (budgetChanged && _uiState.value.ledgerDays.isNotEmpty()) {
+                } else if (budgetChanged && _uiState.value.ledgerFilter == LedgerFilter.YEARLY && _uiState.value.ledgerDays.isNotEmpty()) {
                     recomputeMonthlySummaries()
                 }
             }
@@ -401,15 +415,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun recomputeMonthlySummaries() {
+        if (_uiState.value.ledgerFilter != LedgerFilter.YEARLY) return
         viewModelScope.launch {
             val budgetMs = _uiState.value.preferences.dailyBudgetMinutes * 60_000L
             val recordsByKey = historyRepo.getSince(LedgerFilter.YEARLY.days).associateBy { it.dateKey }
             _uiState.update {
-                it.copy(
-                    ledgerMonths = if (it.ledgerFilter == LedgerFilter.YEARLY) {
-                        buildMonthlySummaries(recordsByKey, budgetMs)
-                    } else it.ledgerMonths
-                )
+                if (it.ledgerFilter == LedgerFilter.YEARLY) {
+                    it.copy(ledgerMonths = buildMonthlySummaries(recordsByKey, budgetMs))
+                } else it
             }
         }
     }
@@ -419,8 +432,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         recordsByKey: Map<String, DailyUsageRecordEntity>,
     ): List<LedgerDaySummary> {
         val list = ArrayList<LedgerDaySummary>(days)
-        for (offset in -(days - 1)..0) {
-            val cal = ReceiptFormatters.startOfDay(offset)
+        val cal = ReceiptFormatters.startOfDay(-(days - 1))
+        for (i in 0 until days) {
             val key = ReceiptFormatters.dateKey(cal)
             val entity = recordsByKey[key]
             list.add(
@@ -446,6 +459,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
             )
+            cal.add(Calendar.DAY_OF_YEAR, 1)
         }
         return list
     }
@@ -456,32 +470,40 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     ): List<MonthlyLedgerSummary> {
         val groupedByMonth = recordsByKey.values.groupBy { ReceiptFormatters.monthKey(it.dateMillis) }
         val months = ArrayList<MonthlyLedgerSummary>(12)
-        for (mOffset in -11..0) {
-            val cal = Calendar.getInstance().apply {
-                set(Calendar.DAY_OF_MONTH, 1)
-                set(Calendar.HOUR_OF_DAY, 0)
-                set(Calendar.MINUTE, 0)
-                set(Calendar.SECOND, 0)
-                set(Calendar.MILLISECOND, 0)
-                add(Calendar.MONTH, mOffset)
-            }
-            val key = ReceiptFormatters.monthKey(cal.timeInMillis)
+        val cal = Calendar.getInstance().apply {
+            set(Calendar.DAY_OF_MONTH, 1)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+            add(Calendar.MONTH, -11)
+        }
+        for (i in 0 until 12) {
+            val millis = cal.timeInMillis
+            val key = ReceiptFormatters.monthKey(millis)
             val records = groupedByMonth[key].orEmpty()
-            val active = records.filter { it.totalTimeMs > 0L }
-            val total = active.sumOf { it.totalTimeMs }
-            val avg = if (active.isNotEmpty()) total / active.size else 0L
-            val onBudget = active.count { it.totalTimeMs <= budgetMs }
+            var total = 0L
+            var activeCount = 0
+            var onBudget = 0
+            for (rec in records) {
+                if (rec.totalTimeMs > 0L) {
+                    total += rec.totalTimeMs
+                    activeCount++
+                    if (rec.totalTimeMs <= budgetMs) onBudget++
+                }
+            }
             months.add(
                 MonthlyLedgerSummary(
                     monthKey = key,
-                    shortLabel = ReceiptFormatters.monthShortLabel(cal.timeInMillis),
-                    fullLabel = ReceiptFormatters.monthFullLabel(cal.timeInMillis),
+                    shortLabel = ReceiptFormatters.monthShortLabel(millis),
+                    fullLabel = ReceiptFormatters.monthFullLabel(millis),
                     totalTimeMs = total,
-                    activeDays = active.size,
-                    avgPerActiveDayMs = avg,
+                    activeDays = activeCount,
+                    avgPerActiveDayMs = if (activeCount > 0) total / activeCount else 0L,
                     onBudgetDays = onBudget,
                 )
             )
+            cal.add(Calendar.MONTH, 1)
         }
         return months
     }

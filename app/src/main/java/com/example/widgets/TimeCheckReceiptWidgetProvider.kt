@@ -4,34 +4,26 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
+import android.os.Bundle
 
 class TimeCheckReceiptWidgetProvider : AppWidgetProvider() {
-    override fun onUpdate(
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        runWidgetAsync { ReceiptWidgetUpdater.updateAllWidgets(context) }
+    }
+
+    override fun onAppWidgetOptionsChanged(
         context: Context,
         appWidgetManager: AppWidgetManager,
-        appWidgetIds: IntArray,
+        appWidgetId: Int,
+        newOptions: Bundle,
     ) {
-        triggerRefresh(context)
+        runWidgetAsync { ReceiptWidgetUpdater.updateSingleWidget(context, appWidgetId, newOptions) }
     }
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         if (intent.action == ReceiptWidgetUpdater.ACTION_REFRESH_WIDGETS) {
-            triggerRefresh(context)
-        }
-    }
-
-    private fun triggerRefresh(context: Context) {
-        val pending = goAsync()
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                ReceiptWidgetUpdater.updateAllWidgets(context)
-            } finally {
-                pending.finish()
-            }
+            runWidgetAsync { ReceiptWidgetUpdater.updateAllWidgets(context) }
         }
     }
 }

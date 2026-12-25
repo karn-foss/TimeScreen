@@ -11,6 +11,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.net.Uri
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.FileProvider
 import androidx.core.content.res.ResourcesCompat
 import com.example.R
@@ -19,6 +20,8 @@ import com.example.data.ReceiptFormatters
 import com.example.data.ReceiptPreferences
 import com.example.data.UsageCourse
 import com.example.data.WeekOverWeekComparison
+import com.example.ui.components.buildBarcodeBars
+import com.example.ui.theme.paletteForStyle
 import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
@@ -48,10 +51,13 @@ object ReceiptImageRenderer {
             }
         }
         val file = File(receiptsDir, "timecheck_${receipt.dateKey}.png")
-        FileOutputStream(file).use { out ->
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+        try {
+            FileOutputStream(file).use { out ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+        } finally {
+            bitmap.recycle()
         }
-        bitmap.recycle()
         FileProvider.getUriForFile(
             context,
             "${context.packageName}.fileprovider",
@@ -117,23 +123,17 @@ object ReceiptImageRenderer {
         val canvas = Canvas(bitmap)
 
         // Match colors to active themed receipt style
-        val palette = com.example.ui.theme.paletteForStyle(preferences.receiptThemeStyle)
-        fun androidx.compose.ui.graphics.Color.toAndroidColor(): Int = Color.argb(
-            (alpha * 255).toInt(),
-            (red * 255).toInt(),
-            (green * 255).toInt(),
-            (blue * 255).toInt(),
-        )
-        val tableColor = palette.tabletopBottom.toAndroidColor()
-        val paperColor = palette.paper.toAndroidColor()
-        val inkColor = palette.ink.toAndroidColor()
-        val mutedColor = palette.inkMuted.toAndroidColor()
-        val faintColor = palette.inkFaint.toAndroidColor()
-        val ruleColor = palette.rule.toAndroidColor()
-        val sageColor = palette.sage.toAndroidColor()
-        val crimsonColor = palette.crimson.toAndroidColor()
-        val amberColor = palette.amber.toAndroidColor()
-        val subtleBgColor = palette.paperSubtle.toAndroidColor()
+        val palette = paletteForStyle(preferences.receiptThemeStyle)
+        val tableColor = palette.tabletopBottom.toArgb()
+        val paperColor = palette.paper.toArgb()
+        val inkColor = palette.ink.toArgb()
+        val mutedColor = palette.inkMuted.toArgb()
+        val faintColor = palette.inkFaint.toArgb()
+        val ruleColor = palette.rule.toArgb()
+        val sageColor = palette.sage.toArgb()
+        val crimsonColor = palette.crimson.toArgb()
+        val amberColor = palette.amber.toArgb()
+        val subtleBgColor = palette.paperSubtle.toArgb()
 
         canvas.drawColor(tableColor)
 
@@ -251,6 +251,12 @@ object ReceiptImageRenderer {
         y += 42f
 
         val maxItemMs = mainItems.maxOfOrNull { it.totalTimeMs }?.coerceAtLeast(1L) ?: 1L
+        val qtyPaint = Paint(metaPaint).apply {
+            color = mutedColor
+            textAlign = Paint.Align.LEFT
+        }
+        val barRect = RectF()
+        val rowLocale = Locale.getDefault()
 
         fun drawLineItem(qty: Int, label: String, timeMs: Long, muted: Boolean = false) {
             val formattedTime = ReceiptFormatters.formatDuration(timeMs, preferences.durationFormat)
@@ -258,11 +264,8 @@ object ReceiptImageRenderer {
             val tp = if (muted) metaPaint else itemBoldPaint
             lp.textAlign = Paint.Align.LEFT
             lp.color = if (muted) mutedColor else inkColor
-            canvas.drawText("${qty}x", qtyX, y, Paint(metaPaint).apply {
-                color = mutedColor
-                textAlign = Paint.Align.LEFT
-            })
-            val safeLabel = ellipsize(label.uppercase(Locale.getDefault()), lp, contentWidth - 260f)
+            canvas.drawText("${qty}x", qtyX, y, qtyPaint)
+            val safeLabel = ellipsize(label.uppercase(rowLocale), lp, contentWidth - 260f)
             canvas.drawText(safeLabel, nameX, y, lp)
             tp.textAlign = Paint.Align.RIGHT
             tp.color = if (muted) mutedColor else inkColor
@@ -278,14 +281,10 @@ object ReceiptImageRenderer {
                 val frac = (timeMs.toFloat() / maxItemMs.toFloat()).coerceIn(0.03f, 1f)
                 val barY = y + 14f
                 val barTotalW = contentRight - nameX
-                canvas.drawRoundRect(
-                    RectF(nameX, barY, contentRight, barY + 6f),
-                    3f, 3f, barBgPaint
-                )
-                canvas.drawRoundRect(
-                    RectF(nameX, barY, nameX + barTotalW * frac, barY + 6f),
-                    3f, 3f, barFillPaint
-                )
+                barRect.set(nameX, barY, contentRight, barY + 6f)
+                canvas.drawRoundRect(barRect, 3f, 3f, barBgPaint)
+                barRect.right = nameX + barTotalW * frac
+                canvas.drawRoundRect(barRect, 3f, 3f, barFillPaint)
             }
             y += rowHeight
         }
@@ -510,22 +509,13 @@ object ReceiptImageRenderer {
         payload: String,
         color: Int,
     ) {
-        val bars = mutableListOf(2f, 2f, 2f)
-        var hash = 2166136261L
-        for (ch in payload) {
-            hash = (hash xor ch.code.toLong()) * 16777619L
-            val b = (hash and 0xFF).toInt()
-            for (bit in 0 until 6) {
-                bars.add(if (((b shr bit) and 1) == 1) 2.5f else 1.1f)
-            }
-        }
-        bars.addAll(listOf(2f, 2f, 2f))
+        val bars = buildBarcodeBars(payload)
         val unit = width / bars.sum()
         val p = Paint().apply { this.color = color }
         var x = left
-        bars.forEachIndexed { idx, w ->
-            val bw = w * unit
-            if (idx % 2 == 0) {
+        for (idx in bars.indices) {
+            val bw = bars[idx] * unit
+            if ((idx and 1) == 0) {
                 canvas.drawRect(x, top, x + bw.coerceAtLeast(1.5f), top + height, p)
             }
             x += bw

@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -43,7 +44,6 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -51,7 +51,6 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.AppUsageLineItem
 import com.example.data.DailyReceipt
@@ -63,6 +62,8 @@ import com.example.ui.theme.LocalReceiptPalette
 import com.example.ui.theme.ReceiptTextStyles
 import java.util.Locale
 import kotlin.math.abs
+
+private val MutedIconFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0.18f) })
 
 @Composable
 fun ReceiptView(
@@ -79,6 +80,16 @@ fun ReceiptView(
     }
     val maxItemMs = remember(mainItems) {
         mainItems.maxOfOrNull { it.totalTimeMs }?.coerceAtLeast(1L) ?: 1L
+    }
+    val totalOpens = remember(receipt.items) { receipt.items.sumOf { it.openCount } }
+    val (peeksTotalMs, peeksOpens) = remember(quickPeeks) {
+        var ms = 0L
+        var opens = 0
+        for (p in quickPeeks) {
+            ms += p.totalTimeMs
+            opens += p.openCount
+        }
+        ms to opens
     }
     val budgetMs = preferences.dailyBudgetMinutes * 60_000L
     val diffMs = budgetMs - receipt.totalTimeMs
@@ -218,16 +229,9 @@ fun ReceiptView(
                 Spacer(modifier = Modifier.height(12.dp))
             } else if (isEmpty) {
                 Spacer(modifier = Modifier.height(20.dp))
-                val previewPainter = if (LocalInspectionMode.current) {
-                    painterResource(R.drawable.img_empty_kitchen)
-                } else {
-                    null
-                }
-                AsyncImage(
-                    model = R.drawable.img_empty_kitchen,
+                Image(
+                    painter = painterResource(R.drawable.img_empty_kitchen),
                     contentDescription = stringResource(R.string.empty_day_image_desc),
-                    placeholder = previewPainter,
-                    error = previewPainter,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxWidth(0.72f)
@@ -299,8 +303,6 @@ fun ReceiptView(
 
                 // Bundled Quick Peeks (< 1m apps)
                 if (quickPeeks.isNotEmpty()) {
-                    val peeksTotalMs = quickPeeks.sumOf { it.totalTimeMs }
-                    val peeksOpens = quickPeeks.sumOf { it.openCount }
                     Spacer(modifier = Modifier.height(4.dp))
                     Row(
                         modifier = Modifier
@@ -433,7 +435,7 @@ fun ReceiptView(
                         color = palette.ink,
                     )
                     Text(
-                        text = "${receipt.visibleAppCount} apps · ${receipt.items.sumOf { it.openCount }} opens",
+                        text = "${receipt.visibleAppCount} apps · $totalOpens opens",
                         style = ReceiptTextStyles.FooterFinePrint,
                         color = palette.inkFaint,
                     )
@@ -541,9 +543,6 @@ private fun ReceiptLineItemRow(
     compact: Boolean = false,
 ) {
     val palette = LocalReceiptPalette.current
-    val grayFilter = remember {
-        ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0.18f) })
-    }
     val fraction = (item.totalTimeMs.toFloat() / maxItemMs.toFloat()).coerceIn(0.03f, 1f)
 
     Column(
@@ -572,7 +571,7 @@ private fun ReceiptLineItemRow(
                 Image(
                     bitmap = iconBitmap,
                     contentDescription = item.appName,
-                    colorFilter = grayFilter,
+                    colorFilter = MutedIconFilter,
                     modifier = Modifier
                         .size(18.dp)
                         .clip(RoundedCornerShape(4.dp))
@@ -637,23 +636,19 @@ private fun DotLeaderGap(
     modifier: Modifier = Modifier,
     color: Color,
 ) {
-    Canvas(
+    Box(
         modifier = modifier
             .height(10.dp)
             .width(12.dp)
-    ) {
-        val y = size.height * 0.72f
-        drawLine(
-            color = color,
-            start = Offset(0f, y),
-            end = Offset(size.width, y),
-            strokeWidth = 1.4.dp.toPx(),
-            pathEffect = PathEffect.dashPathEffect(
-                floatArrayOf(2.dp.toPx(), 4.dp.toPx()),
-                0f
-            ),
-        )
-    }
+            .drawWithCache {
+                val y = size.height * 0.72f
+                val sw = 1.4.dp.toPx()
+                val effect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 4.dp.toPx()), 0f)
+                onDrawBehind {
+                    drawLine(color, Offset(0f, y), Offset(size.width, y), strokeWidth = sw, pathEffect = effect)
+                }
+            }
+    )
 }
 
 @Composable

@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -91,14 +91,34 @@ fun LedgerScreen(
             return@TabletopBackground
         }
 
-        val totalMs = remember(days) { days.sumOf { it.totalTimeMs } }
-        val activeDays = remember(days) { days.count { it.totalTimeMs > 0L }.coerceAtLeast(1) }
-        val avgMs = totalMs / activeDays
-        val onBudgetCount = remember(days, budgetMs) {
-            days.count { it.totalTimeMs in 1L..budgetMs }
+        val stats = remember(days, budgetMs) {
+            var total = 0L
+            var active = 0
+            var onBudget = 0
+            var peak: LedgerDaySummary? = null
+            for (d in days) {
+                total += d.totalTimeMs
+                if (d.totalTimeMs > 0L) {
+                    active++
+                    if (d.totalTimeMs <= budgetMs) onBudget++
+                }
+                if (peak == null || d.totalTimeMs > peak.totalTimeMs) peak = d
+            }
+            object {
+                val totalMs = total
+                val activeCount = active
+                val avgMs = if (active > 0) total / active else 0L
+                val onBudgetCount = onBudget
+                val peakDay = peak
+            }
         }
-        val activeTotalDays = remember(days) { days.count { it.totalTimeMs > 0L } }
-        val peakDay = remember(days) { days.maxByOrNull { it.totalTimeMs } }
+        val totalMs = stats.totalMs
+        val avgMs = stats.avgMs
+        val onBudgetCount = stats.onBudgetCount
+        val activeTotalDays = stats.activeCount
+        val peakDay = stats.peakDay
+        val reversedDays = remember(days) { days.asReversed() }
+        val reversedMonths = remember(months) { months.asReversed() }
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -332,7 +352,7 @@ fun LedgerScreen(
                 // Below-chart Stubs: Monthly summary cards in Yearly view; Daily receipt stubs in Weekly/Monthly
                 if (selectedFilter == LedgerFilter.YEARLY) {
                     items(
-                        items = months.asReversed(),
+                        items = reversedMonths,
                         key = { it.monthKey },
                     ) { month ->
                         MonthlyStubCard(
@@ -343,9 +363,8 @@ fun LedgerScreen(
                         )
                     }
                 } else {
-                    val reversed = days.asReversed()
                     itemsIndexed(
-                        items = reversed,
+                        items = reversedDays,
                         key = { _, item -> item.dateKey },
                     ) { idx, day ->
                         LedgerStubCard(
@@ -378,46 +397,35 @@ private fun DailyLedgerBarChart(
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        Canvas(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(146.dp)
                 .padding(top = 6.dp)
-        ) {
-            if (days.isEmpty()) return@Canvas
-            val count = days.size
-            val gap = if (isMonthly) 3.dp.toPx() else 12.dp.toPx()
-            val barWidth = ((size.width - gap * (count - 1)) / count).coerceAtLeast(3f)
-
-            val budgetY = size.height - (budgetMs / maxMs).coerceIn(0f, 1f) * size.height
-            drawLine(
-                color = palette.amber.copy(alpha = 0.85f),
-                start = Offset(0f, budgetY),
-                end = Offset(size.width, budgetY),
-                strokeWidth = 1.4.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f),
-            )
-
-            days.forEachIndexed { i, day ->
-                val x = i * (barWidth + gap)
-                drawRoundRect(
-                    color = palette.barTrack,
-                    topLeft = Offset(x, 0f),
-                    size = Size(barWidth, size.height),
-                    cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
-                )
-                val barHeight = (day.totalTimeMs / maxMs).coerceIn(0f, 1f) * size.height
-                if (barHeight > 2f) {
-                    val barColor = if (day.totalTimeMs > budgetMs) palette.crimson else palette.sage
-                    drawRoundRect(
-                        color = barColor,
-                        topLeft = Offset(x, size.height - barHeight),
-                        size = Size(barWidth, barHeight),
-                        cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
-                    )
+                .drawWithCache {
+                    val gap = if (isMonthly) 3.dp.toPx() else 12.dp.toPx()
+                    val corner = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+                    val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                    val budgetStroke = 1.4.dp.toPx()
+                    val budgetColor = palette.amber.copy(alpha = 0.85f)
+                    onDrawBehind {
+                        if (days.isEmpty()) return@onDrawBehind
+                        val barWidth = ((size.width - gap * (days.size - 1)) / days.size).coerceAtLeast(3f)
+                        val budgetY = size.height - (budgetMs / maxMs).coerceIn(0f, 1f) * size.height
+                        drawLine(budgetColor, Offset(0f, budgetY), Offset(size.width, budgetY), budgetStroke, pathEffect = dashEffect)
+                        for (i in days.indices) {
+                            val day = days[i]
+                            val x = i * (barWidth + gap)
+                            drawRoundRect(palette.barTrack, Offset(x, 0f), Size(barWidth, size.height), corner)
+                            val barHeight = (day.totalTimeMs / maxMs).coerceIn(0f, 1f) * size.height
+                            if (barHeight > 2f) {
+                                val barColor = if (day.totalTimeMs > budgetMs) palette.crimson else palette.sage
+                                drawRoundRect(barColor, Offset(x, size.height - barHeight), Size(barWidth, barHeight), corner)
+                            }
+                        }
+                    }
                 }
-            }
-        }
+        )
         Spacer(modifier = Modifier.height(6.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -464,46 +472,35 @@ private fun YearlyMonthlyBarChart(
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        Canvas(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(146.dp)
                 .padding(top = 6.dp)
-        ) {
-            if (months.isEmpty()) return@Canvas
-            val count = months.size
-            val gap = 7.dp.toPx()
-            val barWidth = ((size.width - gap * (count - 1)) / count).coerceAtLeast(6f)
-
-            val budgetY = size.height - (budgetMs / maxMs).coerceIn(0f, 1f) * size.height
-            drawLine(
-                color = palette.amber.copy(alpha = 0.85f),
-                start = Offset(0f, budgetY),
-                end = Offset(size.width, budgetY),
-                strokeWidth = 1.4.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f),
-            )
-
-            months.forEachIndexed { i, month ->
-                val x = i * (barWidth + gap)
-                drawRoundRect(
-                    color = palette.barTrack,
-                    topLeft = Offset(x, 0f),
-                    size = Size(barWidth, size.height),
-                    cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
-                )
-                val barHeight = (month.avgPerActiveDayMs / maxMs).coerceIn(0f, 1f) * size.height
-                if (barHeight > 2f) {
-                    val barColor = if (month.avgPerActiveDayMs > budgetMs) palette.crimson else palette.sage
-                    drawRoundRect(
-                        color = barColor,
-                        topLeft = Offset(x, size.height - barHeight),
-                        size = Size(barWidth, barHeight),
-                        cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
-                    )
+                .drawWithCache {
+                    val gap = 7.dp.toPx()
+                    val corner = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+                    val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                    val budgetStroke = 1.4.dp.toPx()
+                    val budgetColor = palette.amber.copy(alpha = 0.85f)
+                    onDrawBehind {
+                        if (months.isEmpty()) return@onDrawBehind
+                        val barWidth = ((size.width - gap * (months.size - 1)) / months.size).coerceAtLeast(6f)
+                        val budgetY = size.height - (budgetMs / maxMs).coerceIn(0f, 1f) * size.height
+                        drawLine(budgetColor, Offset(0f, budgetY), Offset(size.width, budgetY), budgetStroke, pathEffect = dashEffect)
+                        for (i in months.indices) {
+                            val month = months[i]
+                            val x = i * (barWidth + gap)
+                            drawRoundRect(palette.barTrack, Offset(x, 0f), Size(barWidth, size.height), corner)
+                            val barHeight = (month.avgPerActiveDayMs / maxMs).coerceIn(0f, 1f) * size.height
+                            if (barHeight > 2f) {
+                                val barColor = if (month.avgPerActiveDayMs > budgetMs) palette.crimson else palette.sage
+                                drawRoundRect(barColor, Offset(x, size.height - barHeight), Size(barWidth, barHeight), corner)
+                            }
+                        }
+                    }
                 }
-            }
-        }
+        )
         Spacer(modifier = Modifier.height(6.dp))
         Row(modifier = Modifier.fillMaxWidth()) {
             months.forEach { month ->

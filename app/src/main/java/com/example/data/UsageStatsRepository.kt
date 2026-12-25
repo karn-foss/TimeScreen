@@ -67,11 +67,24 @@ class UsageStatsRepository(private val context: Context) {
         "android",
     )
 
+    private val isSystemCache = ConcurrentHashMap<String, Boolean>()
+
     /**
      * Keeps only real user apps and named, launchable system apps (e.g., Settings, Phone, Camera).
      * Excludes raw `com.xxx`, `org.xxx`, `android.xxx` labels and non-app system plumbing.
      */
-    private fun isVisibleApp(packageName: String, launchable: Set<String>): Boolean {
+    private fun isVisibleApp(
+        packageName: String,
+        launchable: Set<String>,
+        queryCache: MutableMap<String, Boolean>? = null,
+    ): Boolean {
+        queryCache?.get(packageName)?.let { return it }
+        val visible = computeIsVisibleApp(packageName, launchable)
+        if (queryCache != null) queryCache[packageName] = visible
+        return visible
+    }
+
+    private fun computeIsVisibleApp(packageName: String, launchable: Set<String>): Boolean {
         if (packageName in homeLauncherPackages || packageName in systemOverlayPackages) return false
         val label = resolveAppLabel(packageName).trim()
         if (label.isEmpty()) return false
@@ -86,14 +99,16 @@ class UsageStatsRepository(private val context: Context) {
         if (packageName in launchable) return true
         if (packageManager.getLaunchIntentForPackage(packageName) != null) return true
 
-        return try {
+        val isSystem = isSystemCache[packageName] ?: try {
             val info = getApplicationInfoSafe(packageName)
-            val isSystem = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0
-            // Keep real user-installed apps even if they expose a non-standard entry point
-            !isSystem
+            ((info.flags and ApplicationInfo.FLAG_SYSTEM) != 0).also {
+                isSystemCache[packageName] = it
+            }
         } catch (_: Exception) {
-            false
+            return false
         }
+        // Keep real user-installed apps even if they expose a non-standard entry point
+        return !isSystem
     }
 
     fun hasUsageAccess(): Boolean {
@@ -145,12 +160,13 @@ class UsageStatsRepository(private val context: Context) {
 
         val excluded = buildExcludedSet(preferences)
         val launchable = getLaunchablePackages()
+        val visibilityCache = HashMap<String, Boolean>()
         val eventResult = queryForegroundSessions(startMs, endMs, excluded)
 
         // Build accurate items from reconstructed UsageEvents sessions
         val eventItemsByPkg = HashMap<String, AppUsageLineItem>()
         for ((pkg, sessions) in eventResult.sessionsByPackage) {
-            if (pkg in excluded || !isVisibleApp(pkg, launchable)) continue
+            if (pkg in excluded || !isVisibleApp(pkg, launchable, visibilityCache)) continue
             val mergedSessions = mergeSessions(sessions)
             val total = mergedSessions.sumOf { it.durationMs }
             if (total < 1_000L) continue
@@ -170,7 +186,7 @@ class UsageStatsRepository(private val context: Context) {
         var usedFallback = eventItemsByPkg.isEmpty() && bucketStats.isNotEmpty()
 
         for ((pkg, osTotalMs) in bucketStats) {
-            if (pkg in excluded || !isVisibleApp(pkg, launchable)) continue
+            if (pkg in excluded || !isVisibleApp(pkg, launchable, visibilityCache)) continue
             val existing = eventItemsByPkg[pkg]
             if (existing == null && osTotalMs >= 1_000L) {
                 eventItemsByPkg[pkg] = AppUsageLineItem(
@@ -212,9 +228,10 @@ class UsageStatsRepository(private val context: Context) {
         if (!hasUsageAccess() || usageStatsManager == null) return@withContext emptyList()
         val excluded = buildExcludedSet(preferences)
         val launchable = getLaunchablePackages()
-        val result = mutableListOf<LedgerDaySummary>()
+        val visibilityCache = HashMap<String, Boolean>()
+        val result = ArrayList<LedgerDaySummary>(days)
         for (offset in -(days - 1)..0) {
-            loadDaySummaryInternal(offset, excluded, launchable)?.let { result.add(it) }
+            loadDaySummaryInternal(offset, excluded, launchable, visibilityCache)?.let { result.add(it) }
         }
         result
     }
@@ -224,13 +241,19 @@ class UsageStatsRepository(private val context: Context) {
         preferences: ReceiptPreferences,
     ): LedgerDaySummary? = withContext(Dispatchers.IO) {
         if (!hasUsageAccess() || usageStatsManager == null) return@withContext null
-        loadDaySummaryInternal(dayOffsetFromToday, buildExcludedSet(preferences), getLaunchablePackages())
+        loadDaySummaryInternal(
+            dayOffsetFromToday,
+            buildExcludedSet(preferences),
+            getLaunchablePackages(),
+            HashMap(),
+        )
     }
 
     private fun loadDaySummaryInternal(
         offset: Int,
         excluded: Set<String>,
         launchable: Set<String>,
+        visibilityCache: MutableMap<String, Boolean>,
     ): LedgerDaySummary? {
         val startCal = ReceiptFormatters.startOfDay(offset)
         val startMs = startCal.timeInMillis
@@ -244,7 +267,7 @@ class UsageStatsRepository(private val context: Context) {
             val eventResult = queryForegroundSessions(startMs, endMs, excluded)
             pickups = eventResult.pickupCount
             for ((pkg, sessions) in eventResult.sessionsByPackage) {
-                if (pkg in excluded || !isVisibleApp(pkg, launchable)) continue
+                if (pkg in excluded || !isVisibleApp(pkg, launchable, visibilityCache)) continue
                 val total = mergeSessions(sessions).sumOf { it.durationMs }
                 if (total >= 1_000L) totals[pkg] = total
             }
@@ -252,7 +275,7 @@ class UsageStatsRepository(private val context: Context) {
 
         val bucketStats = queryDailyBucketTotals(startMs, endMs, excluded)
         for ((pkg, osTotalMs) in bucketStats) {
-            if (pkg in excluded || !isVisibleApp(pkg, launchable)) continue
+            if (pkg in excluded || !isVisibleApp(pkg, launchable, visibilityCache)) continue
             val existing = totals[pkg]
             if (existing == null || osTotalMs > existing + 60_000L) {
                 totals[pkg] = osTotalMs
@@ -344,22 +367,31 @@ class UsageStatsRepository(private val context: Context) {
         val sessionsByPkg = HashMap<String, MutableList<AppSession>>()
         var pickups = 0
 
+        val scratchKeys = ArrayList<String>(4)
+
         fun closePackageSpan(pkg: String, closeAt: Long) {
             val start = pkgSpanStart.remove(pkg) ?: return
             activeComponentsByPkg.remove(pkg)
-            recordSession(pkg, start, closeAt, startMs, endMs, sessionsByPkg)
+            if (pkg !in excludedPackages) {
+                recordSession(pkg, start, closeAt, startMs, endMs, sessionsByPkg)
+            }
         }
 
         fun closeAllExcept(keepPkg: String?, closeAt: Long) {
-            val toClose = pkgSpanStart.keys.filter { it != keepPkg }
-            toClose.forEach { closePackageSpan(it, closeAt) }
+            if (pkgSpanStart.isEmpty()) return
+            scratchKeys.clear()
+            for (key in pkgSpanStart.keys) {
+                if (key != keepPkg) scratchKeys.add(key)
+            }
+            for (i in 0 until scratchKeys.size) {
+                closePackageSpan(scratchKeys[i], closeAt)
+            }
         }
 
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
             val ts = event.timeStamp
             val pkg = event.packageName ?: continue
-            val comp = "$pkg|${event.className ?: "default"}"
 
             when (event.eventType) {
                 UsageEvents.Event.KEYGUARD_HIDDEN -> {
@@ -373,6 +405,7 @@ class UsageStatsRepository(private val context: Context) {
                     } else if (pkg !in systemOverlayPackages) {
                         // Switching to a different app closes previous app's span
                         closeAllExcept(pkg, ts)
+                        val comp = "$pkg|${event.className ?: "default"}"
                         val comps = activeComponentsByPkg.getOrPut(pkg) { HashMap() }
                         comps[comp] = ts
                         if (!pkgSpanStart.containsKey(pkg)) {
@@ -385,6 +418,7 @@ class UsageStatsRepository(private val context: Context) {
                 UsageEvents.Event.ACTIVITY_PAUSED,
                 UsageEvents.Event.ACTIVITY_STOPPED -> {
                     val comps = activeComponentsByPkg[pkg] ?: continue
+                    val comp = "$pkg|${event.className ?: "default"}"
                     if (comps.remove(comp) != null && comps.isEmpty()) {
                         // Only close the app's session when its LAST active activity paused/stopped
                         closePackageSpan(pkg, ts)
@@ -400,7 +434,8 @@ class UsageStatsRepository(private val context: Context) {
         }
 
         // Any app still in the foreground right now stays open until endMs (cap at 12h safety)
-        pkgSpanStart.entries.toList().forEach { (pkg, start) ->
+        for ((pkg, start) in pkgSpanStart) {
+            if (pkg in excludedPackages) continue
             val cappedEnd = minOf(endMs, start + 12 * 60 * 60 * 1000L)
             if (cappedEnd > start) {
                 recordSession(pkg, start, cappedEnd, startMs, endMs, sessionsByPkg)

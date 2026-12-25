@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -22,13 +23,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.example.R
 import com.example.ui.theme.LocalReceiptPalette
 import com.example.ui.theme.ReceiptTextStyles
@@ -39,11 +38,6 @@ fun PermissionCheckCard(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalReceiptPalette.current
-    val previewPainter = if (LocalInspectionMode.current) {
-        painterResource(R.drawable.img_receipt_hero)
-    } else {
-        null
-    }
 
     ReceiptPaperSheet(modifier = modifier) {
         Column(
@@ -59,11 +53,9 @@ fun PermissionCheckCard(
             )
             Spacer(modifier = Modifier.height(16.dp))
 
-            AsyncImage(
-                model = R.drawable.img_receipt_hero,
+            Image(
+                painter = painterResource(R.drawable.img_receipt_hero),
                 contentDescription = stringResource(R.string.perm_hero_desc),
-                placeholder = previewPainter,
-                error = previewPainter,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxWidth()
