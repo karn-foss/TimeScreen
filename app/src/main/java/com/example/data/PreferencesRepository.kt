@@ -27,7 +27,7 @@ class PreferencesRepository(private val context: Context) {
         val SHOW_BARS = booleanPreferencesKey("show_bars")
         val SHOW_APP_ICONS = booleanPreferencesKey("show_app_icons")
         val BUNDLE_QUICK_PEEKS = booleanPreferencesKey("bundle_quick_peeks")
-        val INCLUDE_SELF_APP = booleanPreferencesKey("include_self_app")
+        val INCLUDE_SELF_APP = booleanPreferencesKey("include_self_app_v2")
         val RECEIPT_THEME_STYLE = stringPreferencesKey("paper_theme_mode")
         val DAILY_NOTIFICATION_ENABLED = booleanPreferencesKey("daily_notification_enabled")
         val HIDDEN_PACKAGES = stringSetPreferencesKey("hidden_packages")
@@ -42,7 +42,7 @@ class PreferencesRepository(private val context: Context) {
             showProportionalBars = prefs[Keys.SHOW_BARS] ?: true,
             showAppIcons = prefs[Keys.SHOW_APP_ICONS] ?: true,
             bundleQuickPeeks = prefs[Keys.BUNDLE_QUICK_PEEKS] ?: true,
-            includeSelfApp = prefs[Keys.INCLUDE_SELF_APP] ?: false,
+            includeSelfApp = prefs[Keys.INCLUDE_SELF_APP] ?: true,
             receiptThemeStyle = ReceiptThemeStyle.fromId(prefs[Keys.RECEIPT_THEME_STYLE]),
             dailyNotificationEnabled = prefs[Keys.DAILY_NOTIFICATION_ENABLED] ?: false,
             hiddenPackages = prefs[Keys.HIDDEN_PACKAGES] ?: emptySet(),

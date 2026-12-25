@@ -114,9 +114,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val granted = usageRepo.hasUsageAccess()
         val prev = _uiState.value.hasUsageAccess
         _uiState.update { it.copy(hasUsageAccess = granted) }
-        if (granted && (!prev || _uiState.value.receipt == null)) {
+        if (granted && (!prev || _uiState.value.receipt == null || _uiState.value.dayOffset == 0)) {
             loadReceipt(isManualRefresh = false)
-            loadLedger(syncFromSystem = true)
+            if (!prev || _uiState.value.ledgerDays.isEmpty()) {
+                loadLedger(syncFromSystem = true)
+            }
         }
     }
 

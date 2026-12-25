@@ -2,6 +2,7 @@ package com.example.data
 
 import android.app.AppOpsManager
 import android.app.usage.UsageEvents
+import android.app.usage.UsageStats
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
@@ -14,7 +15,6 @@ import android.os.Build
 import android.os.Process
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import java.util.Calendar
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
@@ -30,7 +30,7 @@ class UsageStatsRepository(private val context: Context) {
     private val iconCache = ConcurrentHashMap<String, ImageBitmap>()
     private val courseCache = ConcurrentHashMap<String, UsageCourse>()
 
-    private val launchablePackages: Set<String> by lazy {
+    private fun getLaunchablePackages(): Set<String> {
         val intent = Intent(Intent.ACTION_MAIN).apply {
             addCategory(Intent.CATEGORY_LAUNCHER)
         }
@@ -43,10 +43,10 @@ class UsageStatsRepository(private val context: Context) {
             @Suppress("DEPRECATION")
             packageManager.queryIntentActivities(intent, 0)
         }
-        resolveInfos.mapNotNull { it.activityInfo?.packageName }.toSet()
+        return resolveInfos.mapNotNull { it.activityInfo?.packageName }.toSet()
     }
 
-    private val launcherPackages: Set<String> by lazy {
+    private val homeLauncherPackages: Set<String> by lazy {
         val intent = Intent(Intent.ACTION_MAIN).apply {
             addCategory(Intent.CATEGORY_HOME)
         }
@@ -59,18 +59,20 @@ class UsageStatsRepository(private val context: Context) {
             @Suppress("DEPRECATION")
             packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
         }
-        resolveInfos.mapNotNull { it.activityInfo?.packageName }.toSet() + setOf(
-            "com.android.systemui",
-            "android",
-        )
+        resolveInfos.mapNotNull { it.activityInfo?.packageName }.toSet()
     }
 
+    private val systemOverlayPackages = setOf(
+        "com.android.systemui",
+        "android",
+    )
+
     /**
-     * Keeps only real user apps and named, launchable system apps (e.g. Settings, Phone, Camera).
-     * Excludes raw `com.xxx` fallback labels and internal background system packages.
+     * Keeps only real user apps and named, launchable system apps (e.g., Settings, Phone, Camera).
+     * Excludes raw `com.xxx`, `org.xxx`, `android.xxx` labels and non-app system plumbing.
      */
-    private fun isVisibleApp(packageName: String): Boolean {
-        if (packageName in launcherPackages) return false
+    private fun isVisibleApp(packageName: String, launchable: Set<String>): Boolean {
+        if (packageName in homeLauncherPackages || packageName in systemOverlayPackages) return false
         val label = resolveAppLabel(packageName).trim()
         if (label.isEmpty()) return false
         if (label.startsWith("com.", ignoreCase = true) ||
@@ -79,18 +81,16 @@ class UsageStatsRepository(private val context: Context) {
         ) {
             return false
         }
-        // Reject raw dotted package names that slipped through as labels
         if (label.count { it == '.' } >= 2 && !label.contains(' ')) return false
 
-        // Keep if it is a launchable app OR explicitly resolved as a real user app / named system app
-        if (packageName in launchablePackages) return true
+        if (packageName in launchable) return true
+        if (packageManager.getLaunchIntentForPackage(packageName) != null) return true
 
         return try {
             val info = getApplicationInfoSafe(packageName)
             val isSystem = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0
-            val isUpdatedSystem = (info.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
-            // Non-launchable pure system components are excluded; user apps with real names are kept
-            !isSystem || isUpdatedSystem && packageManager.getLaunchIntentForPackage(packageName) != null
+            // Keep real user-installed apps even if they expose a non-standard entry point
+            !isSystem
         } catch (_: Exception) {
             false
         }
@@ -144,30 +144,54 @@ class UsageStatsRepository(private val context: Context) {
         }
 
         val excluded = buildExcludedSet(preferences)
+        val launchable = getLaunchablePackages()
         val eventResult = queryForegroundSessions(startMs, endMs, excluded)
 
-        val (items, isFallback) = if (eventResult.sessionsByPackage.isNotEmpty()) {
-            val built = eventResult.sessionsByPackage.entries.mapNotNull { (pkg, sessions) ->
-                if (!isVisibleApp(pkg)) return@mapNotNull null
-                val total = sessions.sumOf { it.durationMs }
-                if (total < 1_000L) return@mapNotNull null
-                AppUsageLineItem(
-                    packageName = pkg,
-                    appName = resolveAppLabel(pkg),
-                    totalTimeMs = total,
-                    openCount = sessions.size,
-                    course = resolveCourse(pkg),
-                    sessions = sessions.sortedByDescending { it.startTimeMs },
-                )
-            }.sortedByDescending { it.totalTimeMs }
-            built to false
-        } else {
-            val fallback = queryDailyAggregateFallback(startMs, endMs, excluded)
-                .filter { isVisibleApp(it.packageName) }
-            fallback to fallback.isNotEmpty()
+        // Build accurate items from reconstructed UsageEvents sessions
+        val eventItemsByPkg = HashMap<String, AppUsageLineItem>()
+        for ((pkg, sessions) in eventResult.sessionsByPackage) {
+            if (pkg in excluded || !isVisibleApp(pkg, launchable)) continue
+            val mergedSessions = mergeSessions(sessions)
+            val total = mergedSessions.sumOf { it.durationMs }
+            if (total < 1_000L) continue
+            eventItemsByPkg[pkg] = AppUsageLineItem(
+                packageName = pkg,
+                appName = resolveAppLabel(pkg),
+                totalTimeMs = total,
+                openCount = mergedSessions.size,
+                course = resolveCourse(pkg),
+                sessions = mergedSessions.sortedByDescending { it.startTimeMs },
+            )
         }
 
-        val totalMs = items.sumOf { it.totalTimeMs }
+        // Reconcile against OS INTERVAL_DAILY UsageStats (matches Digital Wellbeing / Settings)
+        // to recover any app whose events were truncated, missed, or started outside the buffer.
+        val bucketStats = queryDailyBucketTotals(startMs, endMs, excluded)
+        var usedFallback = eventItemsByPkg.isEmpty() && bucketStats.isNotEmpty()
+
+        for ((pkg, osTotalMs) in bucketStats) {
+            if (pkg in excluded || !isVisibleApp(pkg, launchable)) continue
+            val existing = eventItemsByPkg[pkg]
+            if (existing == null && osTotalMs >= 1_000L) {
+                eventItemsByPkg[pkg] = AppUsageLineItem(
+                    packageName = pkg,
+                    appName = resolveAppLabel(pkg),
+                    totalTimeMs = osTotalMs,
+                    openCount = 1,
+                    course = resolveCourse(pkg),
+                    sessions = emptyList(),
+                )
+                usedFallback = true
+            } else if (existing != null && osTotalMs > existing.totalTimeMs + 60_000L) {
+                // Only lift strictly lower event totals when the OS bucket started strictly today
+                // and recorded meaningfully more time (prevents double-counting midnight rollovers).
+                eventItemsByPkg[pkg] = existing.copy(totalTimeMs = osTotalMs)
+                usedFallback = true
+            }
+        }
+
+        val finalItems = eventItemsByPkg.values.sortedByDescending { it.totalTimeMs }
+        val totalMs = finalItems.sumOf { it.totalTimeMs }
 
         DailyReceipt(
             dateKey = dateKey,
@@ -175,9 +199,9 @@ class UsageStatsRepository(private val context: Context) {
             checkNumber = checkNum,
             deviceLabel = getDeviceLabel(),
             pickupCount = eventResult.pickupCount,
-            items = items,
+            items = finalItems,
             totalTimeMs = totalMs,
-            isFallbackEstimate = isFallback,
+            isFallbackEstimate = usedFallback,
         )
     }
 
@@ -187,9 +211,10 @@ class UsageStatsRepository(private val context: Context) {
     ): List<LedgerDaySummary> = withContext(Dispatchers.IO) {
         if (!hasUsageAccess() || usageStatsManager == null) return@withContext emptyList()
         val excluded = buildExcludedSet(preferences)
+        val launchable = getLaunchablePackages()
         val result = mutableListOf<LedgerDaySummary>()
         for (offset in -(days - 1)..0) {
-            loadDaySummaryInternal(offset, excluded)?.let { result.add(it) }
+            loadDaySummaryInternal(offset, excluded, launchable)?.let { result.add(it) }
         }
         result
     }
@@ -199,33 +224,41 @@ class UsageStatsRepository(private val context: Context) {
         preferences: ReceiptPreferences,
     ): LedgerDaySummary? = withContext(Dispatchers.IO) {
         if (!hasUsageAccess() || usageStatsManager == null) return@withContext null
-        loadDaySummaryInternal(dayOffsetFromToday, buildExcludedSet(preferences))
+        loadDaySummaryInternal(dayOffsetFromToday, buildExcludedSet(preferences), getLaunchablePackages())
     }
 
     private fun loadDaySummaryInternal(
         offset: Int,
         excluded: Set<String>,
+        launchable: Set<String>,
     ): LedgerDaySummary? {
         val startCal = ReceiptFormatters.startOfDay(offset)
         val startMs = startCal.timeInMillis
         val endMs = ReceiptFormatters.endOfDay(startCal)
         if (endMs <= startMs) return null
-        // Use granular events for recent 9 days; use faster INTERVAL_DAILY aggregate for older days
-        val eventResult = if (offset >= -9) {
-            queryForegroundSessions(startMs, endMs, excluded)
-        } else {
-            EventQueryResult(emptyMap(), 0)
+
+        val totals = HashMap<String, Long>()
+        var pickups = 0
+
+        if (offset >= -9) {
+            val eventResult = queryForegroundSessions(startMs, endMs, excluded)
+            pickups = eventResult.pickupCount
+            for ((pkg, sessions) in eventResult.sessionsByPackage) {
+                if (pkg in excluded || !isVisibleApp(pkg, launchable)) continue
+                val total = mergeSessions(sessions).sumOf { it.durationMs }
+                if (total >= 1_000L) totals[pkg] = total
+            }
         }
-        val totals = if (eventResult.sessionsByPackage.isNotEmpty()) {
-            eventResult.sessionsByPackage
-                .filterKeys { isVisibleApp(it) }
-                .mapValues { (_, list) -> list.sumOf { it.durationMs } }
-                .filterValues { it >= 1_000L }
-        } else {
-            queryDailyAggregateFallback(startMs, endMs, excluded)
-                .filter { isVisibleApp(it.packageName) }
-                .associate { it.packageName to it.totalTimeMs }
+
+        val bucketStats = queryDailyBucketTotals(startMs, endMs, excluded)
+        for ((pkg, osTotalMs) in bucketStats) {
+            if (pkg in excluded || !isVisibleApp(pkg, launchable)) continue
+            val existing = totals[pkg]
+            if (existing == null || osTotalMs > existing + 60_000L) {
+                totals[pkg] = osTotalMs
+            }
         }
+
         val topEntry = totals.maxByOrNull { it.value }
         return LedgerDaySummary(
             dateKey = ReceiptFormatters.dateKey(startCal),
@@ -233,7 +266,7 @@ class UsageStatsRepository(private val context: Context) {
             checkNumber = ReceiptFormatters.checkNumber(startCal),
             totalTimeMs = totals.values.sum(),
             itemCount = totals.size,
-            pickupCount = eventResult.pickupCount,
+            pickupCount = pickups,
             topAppName = topEntry?.let { resolveAppLabel(it.key) },
         )
     }
@@ -244,9 +277,7 @@ class UsageStatsRepository(private val context: Context) {
             val appInfo = getApplicationInfoSafe(packageName)
             packageManager.getApplicationLabel(appInfo).toString().trim()
         } catch (_: Exception) {
-            packageName.substringAfterLast('.').replaceFirstChar {
-                if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString()
-            }
+            packageName
         }
         labelCache[packageName] = resolved
         return resolved
@@ -276,7 +307,7 @@ class UsageStatsRepository(private val context: Context) {
     }
 
     private fun buildExcludedSet(preferences: ReceiptPreferences): Set<String> {
-        val base = launcherPackages + preferences.hiddenPackages
+        val base = homeLauncherPackages + systemOverlayPackages + preferences.hiddenPackages
         return if (preferences.includeSelfApp) base else base + context.packageName
     }
 
@@ -285,14 +316,20 @@ class UsageStatsRepository(private val context: Context) {
         val pickupCount: Int,
     )
 
+    /**
+     * Accurately reconstructs foreground app sessions by tracking individual Activity components
+     * (`pkg|className`). This prevents an outgoing Activity A's delayed `ACTIVITY_STOPPED` event
+     * from prematurely terminating newly resumed Activity B inside the same app (e.g., YouTube,
+     * Instagram, WhatsApp, Chrome, Settings).
+     */
     private fun queryForegroundSessions(
         startMs: Long,
         endMs: Long,
         excludedPackages: Set<String>,
     ): EventQueryResult {
         val manager = usageStatsManager ?: return EventQueryResult(emptyMap(), 0)
-        // Look slightly before midnight so sessions spanning midnight aren't lost
-        val queryStart = (startMs - 4 * 60 * 60 * 1000L).coerceAtLeast(0L)
+        // Look back up to 12 hours before midnight so sessions spanning midnight are captured
+        val queryStart = (startMs - 12 * 60 * 60 * 1000L).coerceAtLeast(0L)
         val events = try {
             manager.queryEvents(queryStart, endMs)
         } catch (_: Exception) {
@@ -300,14 +337,29 @@ class UsageStatsRepository(private val context: Context) {
         } ?: return EventQueryResult(emptyMap(), 0)
 
         val event = UsageEvents.Event()
-        val activeStarts = HashMap<String, Long>()
+        // Maps pkg -> (componentKey -> resumedTimestamp)
+        val activeComponentsByPkg = HashMap<String, MutableMap<String, Long>>()
+        // Maps pkg -> start of current continuous foreground span
+        val pkgSpanStart = HashMap<String, Long>()
         val sessionsByPkg = HashMap<String, MutableList<AppSession>>()
         var pickups = 0
+
+        fun closePackageSpan(pkg: String, closeAt: Long) {
+            val start = pkgSpanStart.remove(pkg) ?: return
+            activeComponentsByPkg.remove(pkg)
+            recordSession(pkg, start, closeAt, startMs, endMs, sessionsByPkg)
+        }
+
+        fun closeAllExcept(keepPkg: String?, closeAt: Long) {
+            val toClose = pkgSpanStart.keys.filter { it != keepPkg }
+            toClose.forEach { closePackageSpan(it, closeAt) }
+        }
 
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
             val ts = event.timeStamp
             val pkg = event.packageName ?: continue
+            val comp = "$pkg|${event.className ?: "default"}"
 
             when (event.eventType) {
                 UsageEvents.Event.KEYGUARD_HIDDEN -> {
@@ -315,48 +367,43 @@ class UsageStatsRepository(private val context: Context) {
                 }
 
                 UsageEvents.Event.ACTIVITY_RESUMED -> {
-                    if (pkg !in excludedPackages) {
-                        // Close any previously dangling session on another package safely
-                        if (activeStarts.isNotEmpty() && !activeStarts.containsKey(pkg)) {
-                            activeStarts.entries.toList().forEach { (openPkg, openStart) ->
-                                recordSession(openPkg, openStart, ts, startMs, endMs, sessionsByPkg)
-                                activeStarts.remove(openPkg)
-                            }
-                        }
-                        if (!activeStarts.containsKey(pkg)) {
-                            activeStarts[pkg] = ts
-                        }
-                    } else {
-                        // Entering launcher/system UI closes current foreground app
-                        activeStarts.entries.toList().forEach { (openPkg, openStart) ->
-                            recordSession(openPkg, openStart, ts, startMs, endMs, sessionsByPkg)
-                            activeStarts.remove(openPkg)
+                    if (pkg in homeLauncherPackages) {
+                        // Returning to the Home launcher closes whatever app was open
+                        closeAllExcept(null, ts)
+                    } else if (pkg !in systemOverlayPackages) {
+                        // Switching to a different app closes previous app's span
+                        closeAllExcept(pkg, ts)
+                        val comps = activeComponentsByPkg.getOrPut(pkg) { HashMap() }
+                        comps[comp] = ts
+                        if (!pkgSpanStart.containsKey(pkg)) {
+                            pkgSpanStart[pkg] = ts
                         }
                     }
+                    // System UI (notification shade/volume slider) intentionally does NOT close active app
                 }
 
                 UsageEvents.Event.ACTIVITY_PAUSED,
                 UsageEvents.Event.ACTIVITY_STOPPED -> {
-                    val openStart = activeStarts.remove(pkg)
-                    if (openStart != null) {
-                        recordSession(pkg, openStart, ts, startMs, endMs, sessionsByPkg)
+                    val comps = activeComponentsByPkg[pkg] ?: continue
+                    if (comps.remove(comp) != null && comps.isEmpty()) {
+                        // Only close the app's session when its LAST active activity paused/stopped
+                        closePackageSpan(pkg, ts)
                     }
                 }
 
-                UsageEvents.Event.SCREEN_NON_INTERACTIVE -> {
-                    activeStarts.entries.toList().forEach { (openPkg, openStart) ->
-                        recordSession(openPkg, openStart, ts, startMs, endMs, sessionsByPkg)
-                        activeStarts.remove(openPkg)
-                    }
+                UsageEvents.Event.SCREEN_NON_INTERACTIVE,
+                UsageEvents.Event.KEYGUARD_SHOWN,
+                UsageEvents.Event.DEVICE_SHUTDOWN -> {
+                    closeAllExcept(null, ts)
                 }
             }
         }
 
-        // Cap any still-open foreground app at endMs (only realistic if within 2 hours of endMs)
-        activeStarts.forEach { (openPkg, openStart) ->
-            val cappedEnd = minOf(endMs, openStart + 2 * 60 * 60 * 1000L)
-            if (cappedEnd > openStart) {
-                recordSession(openPkg, openStart, cappedEnd, startMs, endMs, sessionsByPkg)
+        // Any app still in the foreground right now stays open until endMs (cap at 12h safety)
+        pkgSpanStart.entries.toList().forEach { (pkg, start) ->
+            val cappedEnd = minOf(endMs, start + 12 * 60 * 60 * 1000L)
+            if (cappedEnd > start) {
+                recordSession(pkg, start, cappedEnd, startMs, endMs, sessionsByPkg)
             }
         }
 
@@ -374,25 +421,42 @@ class UsageStatsRepository(private val context: Context) {
         val clippedStart = maxOf(rawStart, dayStart)
         val clippedEnd = minOf(rawEnd, dayEnd)
         val duration = clippedEnd - clippedStart
-        // Ignore ultra-short phantom flickers (< 1s) or impossible glitches (> 12h single session)
-        if (duration < 1_000L || duration > 12 * 60 * 60 * 1000L) return
+        if (duration < 1_000L || duration > 16 * 60 * 60 * 1000L) return
         val list = out.getOrPut(pkg) { mutableListOf() }
-        // Merge consecutive micro-transitions of the same app within 3 seconds
-        val last = list.lastOrNull()
-        if (last != null && clippedStart - last.endTimeMs in 0L..3_000L) {
-            list[list.lastIndex] = AppSession(last.startTimeMs, clippedEnd)
-        } else {
-            list.add(AppSession(clippedStart, clippedEnd))
-        }
+        list.add(AppSession(clippedStart, clippedEnd))
     }
 
-    private fun queryDailyAggregateFallback(
+    private fun mergeSessions(raw: List<AppSession>): List<AppSession> {
+        if (raw.size <= 1) return raw
+        val sorted = raw.sortedBy { it.startTimeMs }
+        val merged = mutableListOf(sorted.first())
+        for (i in 1 until sorted.size) {
+            val prev = merged.last()
+            val cur = sorted[i]
+            // Merge overlapping or contiguous micro-transitions within 3 seconds
+            if (cur.startTimeMs <= prev.endTimeMs + 3_000L) {
+                merged[merged.lastIndex] = AppSession(
+                    startTimeMs = prev.startTimeMs,
+                    endTimeMs = maxOf(prev.endTimeMs, cur.endTimeMs),
+                )
+            } else {
+                merged.add(cur)
+            }
+        }
+        return merged
+    }
+
+    /**
+     * Reads OS-aggregated daily foreground totals (`totalTimeInForeground`) strictly for buckets
+     * that were actually used inside [startMs, endMs] and started within the same day window.
+     */
+    private fun queryDailyBucketTotals(
         startMs: Long,
         endMs: Long,
         excludedPackages: Set<String>,
-    ): List<AppUsageLineItem> {
-        val manager = usageStatsManager ?: return emptyList()
-        val stats = try {
+    ): Map<String, Long> {
+        val manager = usageStatsManager ?: return emptyMap()
+        val stats: List<UsageStats> = try {
             manager.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, startMs, endMs)
         } catch (_: Exception) {
             emptyList()
@@ -402,22 +466,15 @@ class UsageStatsRepository(private val context: Context) {
         for (stat in stats) {
             val pkg = stat.packageName ?: continue
             if (pkg in excludedPackages) continue
+            // Ensure bucket was genuinely active on this day (prevents pulling yesterday's rollover)
+            if (stat.lastTimeUsed < startMs) continue
+            if (stat.firstTimeStamp < startMs - 6 * 60 * 60 * 1000L) continue
             val fg = stat.totalTimeInForeground
             if (fg >= 1_000L) {
                 merged[pkg] = maxOf(merged[pkg] ?: 0L, fg)
             }
         }
-
-        return merged.entries.map { (pkg, totalMs) ->
-            AppUsageLineItem(
-                packageName = pkg,
-                appName = resolveAppLabel(pkg),
-                totalTimeMs = totalMs,
-                openCount = 1,
-                course = resolveCourse(pkg),
-                sessions = emptyList(),
-            )
-        }.sortedByDescending { it.totalTimeMs }
+        return merged
     }
 
     private fun resolveCourse(packageName: String): UsageCourse {

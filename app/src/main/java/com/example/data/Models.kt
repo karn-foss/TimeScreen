@@ -50,7 +50,7 @@ data class ReceiptPreferences(
     val showProportionalBars: Boolean = true,
     val showAppIcons: Boolean = true,
     val bundleQuickPeeks: Boolean = true,
-    val includeSelfApp: Boolean = false,
+    val includeSelfApp: Boolean = true,
     val receiptThemeStyle: ReceiptThemeStyle = ReceiptThemeStyle.CLASSIC,
     val dailyNotificationEnabled: Boolean = false,
     val hiddenPackages: Set<String> = emptySet(),
