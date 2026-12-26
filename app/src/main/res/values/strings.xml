@@ -183,4 +183,20 @@
     <string name="widget_bill_desc">Itemized daily receipt showing your top 4 apps, total time, and weekly comparison.</string>
     <string name="widget_retro_label">TimeCheck Retro Diner</string>
     <string name="widget_retro_desc">Vintage 80s diner guest check widget with aged parchment paper, crimson banner, and top 3 apps.</string>
+    <string name="widget_glass_label">TimeCheck Liquid Glass</string>
+    <string name="widget_glass_desc">Frosted glass card widget with crisp iOS-style sheen, hero total, and resizable app rows.</string>
+    <string name="widget_m3_label">TimeCheck Material 3</string>
+    <string name="widget_m3_desc">Expressive Material 3 tonal widget with soft lilac surface, pill badge, and resizable top apps.</string>
+    <string name="widget_gaming_label">TimeCheck Gaming HUD</string>
+    <string name="widget_gaming_desc">Dark carbon HUD widget with electric lime accents, split telemetry readout, and top apps.</string>
+    <string name="widget_cyber_label">TimeCheck Cyberpunk</string>
+    <string name="widget_cyber_desc">Midnight violet neon HUD widget with hot pink frame, cyan readouts, and resizable rows.</string>
+    <string name="widget_terminal_label">TimeCheck Terminal CRT</string>
+    <string name="widget_terminal_desc">Retro phosphor green CRT terminal widget with monospace telemetry and command status.</string>
+    <string name="widget_newspaper_label">TimeCheck Newspaper</string>
+    <string name="widget_newspaper_desc">Broadsheet editorial widget with serif masthead, press stamp, and crisp itemized rules.</string>
+    <string name="widget_blueprint_label">TimeCheck Blueprint</string>
+    <string name="widget_blueprint_desc">Drafting blueprint widget with technical double border, schematic type, and top apps.</string>
+    <string name="widget_pastel_label">TimeCheck Pastel Bento</string>
+    <string name="widget_pastel_desc">Soft warm peach bento widget with rounded pill badge and clean daily balance rows.</string>
 </resources>

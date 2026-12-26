@@ -85,6 +85,110 @@
                 android:resource="@xml/widget_retro_info" />
         </receiver>
 
+        <receiver
+            android:name=".widgets.TimeCheckGlassWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_glass_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.example.action.REFRESH_RECEIPT_WIDGETS" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_glass_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widgets.TimeCheckM3WidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_m3_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.example.action.REFRESH_RECEIPT_WIDGETS" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_m3_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widgets.TimeCheckGamingWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_gaming_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.example.action.REFRESH_RECEIPT_WIDGETS" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_gaming_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widgets.TimeCheckCyberWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_cyber_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.example.action.REFRESH_RECEIPT_WIDGETS" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_cyber_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widgets.TimeCheckTerminalWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_terminal_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.example.action.REFRESH_RECEIPT_WIDGETS" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_terminal_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widgets.TimeCheckNewspaperWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_newspaper_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.example.action.REFRESH_RECEIPT_WIDGETS" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_newspaper_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widgets.TimeCheckBlueprintWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_blueprint_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.example.action.REFRESH_RECEIPT_WIDGETS" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_blueprint_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widgets.TimeCheckPastelWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_pastel_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.example.action.REFRESH_RECEIPT_WIDGETS" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_pastel_info" />
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

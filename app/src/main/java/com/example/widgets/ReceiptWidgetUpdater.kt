@@ -64,6 +64,15 @@ object ReceiptWidgetUpdater {
         intArrayOf(R.id.widget_retro_row_6, R.id.widget_retro_row_6_name, R.id.widget_retro_row_6_time),
     )
 
+    private val STYLED_ROW_IDS = arrayOf(
+        intArrayOf(R.id.ws_row_1, R.id.ws_row_1_name, R.id.ws_row_1_time),
+        intArrayOf(R.id.ws_row_2, R.id.ws_row_2_name, R.id.ws_row_2_time),
+        intArrayOf(R.id.ws_row_3, R.id.ws_row_3_name, R.id.ws_row_3_time),
+        intArrayOf(R.id.ws_row_4, R.id.ws_row_4_name, R.id.ws_row_4_time),
+        intArrayOf(R.id.ws_row_5, R.id.ws_row_5_name, R.id.ws_row_5_time),
+        intArrayOf(R.id.ws_row_6, R.id.ws_row_6_name, R.id.ws_row_6_time),
+    )
+
     private const val RETRO_CREAM = 0xFFFFF6DF.toInt()
     private const val RETRO_INK = 0xFF362214.toInt()
     private const val RETRO_CRIMSON = 0xFFB92E24.toInt()
@@ -97,7 +106,14 @@ object ReceiptWidgetUpdater {
         val compactIds = manager.getAppWidgetIds(ComponentName(context, TimeCheckCompactWidgetProvider::class.java))
         val billIds = manager.getAppWidgetIds(ComponentName(context, TimeCheckReceiptWidgetProvider::class.java))
         val retroIds = manager.getAppWidgetIds(ComponentName(context, TimeCheckRetroWidgetProvider::class.java))
-        if (compactIds.isEmpty() && billIds.isEmpty() && retroIds.isEmpty()) return@withContext
+        val styledTargets = StyledWidgetLook.entries.mapNotNull { look ->
+            manager.getAppWidgetIds(ComponentName(context, look.providerClassName))
+                .takeIf { it.isNotEmpty() }
+                ?.let { look to it }
+        }
+        if (compactIds.isEmpty() && billIds.isEmpty() && retroIds.isEmpty() && styledTargets.isEmpty()) {
+            return@withContext
+        }
 
         val snapshot = loadSnapshot(context)
         for (id in compactIds) {
@@ -108,6 +124,11 @@ object ReceiptWidgetUpdater {
         }
         for (id in retroIds) {
             manager.updateAppWidget(id, buildRetroViews(context, snapshot, manager.getAppWidgetOptions(id)))
+        }
+        for ((look, ids) in styledTargets) {
+            for (id in ids) {
+                manager.updateAppWidget(id, buildStyledViews(context, look, snapshot, manager.getAppWidgetOptions(id)))
+            }
         }
     }
 
@@ -125,9 +146,23 @@ object ReceiptWidgetUpdater {
             TimeCheckCompactWidgetProvider::class.java.name -> buildCompactViews(context, snapshot, options)
             TimeCheckReceiptWidgetProvider::class.java.name -> buildBillViews(context, snapshot, options)
             TimeCheckRetroWidgetProvider::class.java.name -> buildRetroViews(context, snapshot, options)
-            else -> return@withContext
+            else -> StyledWidgetLook.byProviderClass(info.provider.className)
+                ?.let { buildStyledViews(context, it, snapshot, options) }
+                ?: return@withContext
         }
         manager.updateAppWidget(appWidgetId, views)
+    }
+
+    suspend fun updateSingleStyledWidget(
+        context: Context,
+        look: StyledWidgetLook,
+        appWidgetId: Int,
+        newOptions: Bundle? = null,
+    ) = withContext(Dispatchers.IO) {
+        val manager = AppWidgetManager.getInstance(context)
+        val options = newOptions ?: manager.getAppWidgetOptions(appWidgetId)
+        val snapshot = loadSnapshot(context)
+        manager.updateAppWidget(appWidgetId, buildStyledViews(context, look, snapshot, options))
     }
 
     private fun Bundle?.dp(key: String, fallback: Int): Int =
@@ -143,6 +178,7 @@ object ReceiptWidgetUpdater {
         rowTextSizeSp: Float,
         emptyText: String,
         textColor: Int? = null,
+        timeTextColor: Int? = textColor,
     ) {
         if (maxRows == 0) {
             rowIds.forEach { views.setViewVisibility(it[0], View.GONE) }
@@ -170,7 +206,9 @@ object ReceiptWidgetUpdater {
                 views.setTextViewTextSize(ids[2], TypedValue.COMPLEX_UNIT_SP, rowTextSizeSp)
                 if (textColor != null) {
                     views.setTextColor(ids[1], textColor)
-                    views.setTextColor(ids[2], textColor)
+                }
+                if (timeTextColor != null) {
+                    views.setTextColor(ids[2], timeTextColor)
                 }
             }
         }
@@ -466,6 +504,146 @@ object ReceiptWidgetUpdater {
 
         views.setOnClickPendingIntent(R.id.widget_retro_root, openAppPendingIntent(context, 405))
         views.setOnClickPendingIntent(R.id.widget_retro_refresh, refreshPendingIntent(context, 406))
+        return views
+    }
+
+    private fun buildStyledViews(
+        context: Context,
+        look: StyledWidgetLook,
+        snapshot: WidgetSnapshot,
+        options: Bundle?,
+    ): RemoteViews {
+        val spec = look.spec
+        val prefs = snapshot.prefs
+        val receipt = snapshot.receipt
+        val comparison = snapshot.comparison
+        val views = RemoteViews(context.packageName, spec.variant.layoutRes)
+
+        val minW = options.dp(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 240)
+        val minH = options.dp(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 160)
+        val maxRows = when {
+            minH < 105 -> 0
+            minH < 135 -> 2
+            minH < 175 -> 3
+            minH < 220 -> 4
+            minH < 265 -> 5
+            else -> 6
+        }
+        val rowTextSize = when {
+            spec.variant == StyledLayoutVariant.GLASS && minW >= 280 && minH >= 240 -> 13f
+            spec.variant == StyledLayoutVariant.GLASS -> 12f
+            minW >= 280 && minH >= 260 -> 12f
+            else -> 11f
+        }
+        val totalTextSize = when {
+            minW < 190 || minH < 115 -> 20f
+            minW >= 260 && minH >= 220 -> if (spec.variant == StyledLayoutVariant.GLASS) 34f else 30f
+            spec.variant == StyledLayoutVariant.GLASS -> 30f
+            spec.variant == StyledLayoutVariant.HUD -> 28f
+            else -> 22f
+        }
+
+        views.setInt(R.id.ws_root, "setBackgroundResource", spec.bgRes)
+        views.setInt(R.id.ws_badge, "setBackgroundResource", spec.badgeBgRes)
+        views.setInt(R.id.ws_divider, "setBackgroundColor", spec.divider)
+        if (spec.variant == StyledLayoutVariant.EDITORIAL) {
+            views.setInt(R.id.ws_divider_2, "setBackgroundColor", spec.divider)
+        }
+        views.setInt(R.id.ws_refresh, "setColorFilter", spec.iconTint)
+
+        views.setTextViewText(R.id.ws_header, spec.headerLabel)
+        views.setTextColor(R.id.ws_header, spec.ink)
+        views.setTextColor(R.id.ws_meta, spec.muted)
+        views.setTextColor(R.id.ws_badge, spec.badgeText)
+        views.setTextColor(R.id.ws_empty, spec.muted)
+        views.setTextColor(R.id.ws_footer, spec.muted)
+        views.setTextViewTextSize(R.id.ws_total, TypedValue.COMPLEX_UNIT_SP, totalTextSize)
+
+        views.setViewVisibility(R.id.ws_badge, if (minW < 175) View.GONE else View.VISIBLE)
+        views.setViewVisibility(R.id.ws_delta, if (minW < 175 || minH < 100) View.GONE else View.VISIBLE)
+        views.setViewVisibility(R.id.ws_footer, if (minH < 130) View.GONE else View.VISIBLE)
+
+        val timeColor = if (spec.variant == StyledLayoutVariant.HUD) spec.accent else spec.ink
+
+        if (!snapshot.hasAccess || receipt == null) {
+            views.setTextViewText(R.id.ws_meta, "ACCESS REQUIRED")
+            views.setTextViewText(R.id.ws_badge, "LOCKED")
+            views.setTextViewText(R.id.ws_total, "—")
+            views.setTextColor(R.id.ws_total, spec.ink)
+            views.setTextViewText(R.id.ws_delta, "")
+            views.setTextViewText(R.id.ws_footer, "TAP TO GRANT USAGE ACCESS")
+            bindItemRows(
+                views, STYLED_ROW_IDS, R.id.ws_empty, null, maxRows,
+                prefs.durationFormat, rowTextSize, "TAP TO GRANT ACCESS", spec.ink, timeColor,
+            )
+        } else {
+            val dateText = ReceiptFormatters.displayDate(receipt.dateMillis).uppercase(Locale.getDefault())
+            val isOver = receipt.totalTimeMs > prefs.dailyBudgetMinutes * 60_000L
+
+            views.setTextViewText(
+                R.id.ws_meta,
+                when (spec.variant) {
+                    StyledLayoutVariant.HUD -> "CHK ${receipt.checkNumber}"
+                    StyledLayoutVariant.EDITORIAL -> "$dateText · CHK ${receipt.checkNumber}"
+                    StyledLayoutVariant.GLASS -> "$dateText · ${receipt.pickupCount} pickups"
+                },
+            )
+            views.setTextViewText(
+                R.id.ws_badge,
+                when {
+                    receipt.items.isEmpty() -> spec.badgeEmpty
+                    isOver -> spec.badgeOver
+                    else -> spec.badgeUnder
+                },
+            )
+            views.setTextViewText(
+                R.id.ws_total,
+                ReceiptFormatters.formatDuration(receipt.totalTimeMs, prefs.durationFormat, false),
+            )
+            views.setTextColor(R.id.ws_total, if (isOver) spec.alert else spec.ink)
+
+            val pct = comparison?.percentDiff
+            if (comparison?.hasBaseline == true && pct != null) {
+                views.setTextViewText(
+                    R.id.ws_delta,
+                    when {
+                        pct > 0 -> "▲ +$pct%"
+                        pct < 0 -> "▼ ${abs(pct)}%"
+                        else -> "= 0%"
+                    },
+                )
+                views.setTextColor(
+                    R.id.ws_delta,
+                    when {
+                        pct > 0 -> spec.alert
+                        pct < 0 -> spec.accent
+                        else -> spec.muted
+                    },
+                )
+            } else {
+                views.setTextViewText(R.id.ws_delta, "${receipt.items.size} apps")
+                views.setTextColor(R.id.ws_delta, spec.muted)
+            }
+
+            val capLabel = ReceiptFormatters.formatDuration(prefs.dailyBudgetMinutes * 60_000L, prefs.durationFormat, false)
+            views.setTextViewText(
+                R.id.ws_footer,
+                when (spec.variant) {
+                    StyledLayoutVariant.HUD -> "PKP ${receipt.pickupCount} · CAP $capLabel · ${receipt.items.size} APPS"
+                    StyledLayoutVariant.EDITORIAL -> "DAILY CAP $capLabel · ${receipt.pickupCount} PICKUPS"
+                    StyledLayoutVariant.GLASS -> "Daily cap $capLabel · ${receipt.items.size} apps today"
+                },
+            )
+
+            bindItemRows(
+                views, STYLED_ROW_IDS, R.id.ws_empty, receipt.items, maxRows,
+                prefs.durationFormat, rowTextSize, spec.emptyRowsText, spec.ink, timeColor,
+            )
+        }
+
+        val reqBase = 500 + look.ordinal * 2
+        views.setOnClickPendingIntent(R.id.ws_root, openAppPendingIntent(context, reqBase))
+        views.setOnClickPendingIntent(R.id.ws_refresh, refreshPendingIntent(context, reqBase + 1))
         return views
     }
 
