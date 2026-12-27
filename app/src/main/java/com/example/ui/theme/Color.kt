@@ -134,6 +134,103 @@ val GoldenReceiptPalette = ReceiptPalette(
     isPaperDark = false,
 )
 
+// Dark & light adaptive counterparts so System / Light / Dark / Regional Time transform every theme
+val ClassicDarkReceiptPalette = ReceiptPalette(
+    tabletopTop = Color(0xFF171512),
+    tabletopBottom = Color(0xFF0E0C0A),
+    paper = Color(0xFF221F1B),
+    paperSubtle = Color(0xFF2C2822),
+    ink = Color(0xFFF3EEE3),
+    inkMuted = Color(0xFFB5ADA0),
+    inkFaint = Color(0xFF837B6F),
+    rule = Color(0xFF474139),
+    sage = SageStampLight,
+    crimson = CrimsonStampLight,
+    amber = AmberAccentLight,
+    barTrack = Color(0x24F3EEE3),
+    isPaperDark = true,
+)
+
+val SakuraDarkReceiptPalette = ReceiptPalette(
+    tabletopTop = Color(0xFF1C1315),
+    tabletopBottom = Color(0xFF120B0D),
+    paper = Color(0xFF281B1E),
+    paperSubtle = Color(0xFF342428),
+    ink = Color(0xFFFAEAE8),
+    inkMuted = Color(0xFFCFAEB2),
+    inkFaint = Color(0xFF9E7D82),
+    rule = Color(0xFF593D43),
+    sage = Color(0xFF77C9A6),
+    crimson = Color(0xFFFF8A9B),
+    amber = Color(0xFFF0B08A),
+    barTrack = Color(0x24FAEAE8),
+    isPaperDark = true,
+)
+
+val MatchaDarkReceiptPalette = ReceiptPalette(
+    tabletopTop = Color(0xFF111813),
+    tabletopBottom = Color(0xFF0B100D),
+    paper = Color(0xFF1A241E),
+    paperSubtle = Color(0xFF233028),
+    ink = Color(0xFFE8F1E4),
+    inkMuted = Color(0xFFA7BFA9),
+    inkFaint = Color(0xFF758D78),
+    rule = Color(0xFF3A4F40),
+    sage = Color(0xFF75CFA0),
+    crimson = Color(0xFFF08D73),
+    amber = Color(0xFFE8C16E),
+    barTrack = Color(0x24E8F1E4),
+    isPaperDark = true,
+)
+
+val GoldenDarkReceiptPalette = ReceiptPalette(
+    tabletopTop = Color(0xFF1B140E),
+    tabletopBottom = Color(0xFF120D09),
+    paper = Color(0xFF261C14),
+    paperSubtle = Color(0xFF32261C),
+    ink = Color(0xFFFBEFD4),
+    inkMuted = Color(0xFFCDB492),
+    inkFaint = Color(0xFF9B8263),
+    rule = Color(0xFF57422F),
+    sage = Color(0xFF77C893),
+    crimson = Color(0xFFF27E72),
+    amber = Color(0xFFF4B65E),
+    barTrack = Color(0x24FBEFD4),
+    isPaperDark = true,
+)
+
+val EspressoLightReceiptPalette = ReceiptPalette(
+    tabletopTop = Color(0xFFEAE3DA),
+    tabletopBottom = Color(0xFFD6CCC0),
+    paper = Color(0xFFF9F4EE),
+    paperSubtle = Color(0xFFEEE6DC),
+    ink = Color(0xFF2B231D),
+    inkMuted = Color(0xFF6B5F55),
+    inkFaint = Color(0xFF998C80),
+    rule = Color(0xFFC4B6A6),
+    sage = SageStamp,
+    crimson = CrimsonStamp,
+    amber = AmberAccent,
+    barTrack = Color(0x182B231D),
+    isPaperDark = false,
+)
+
+val BlueprintLightReceiptPalette = ReceiptPalette(
+    tabletopTop = Color(0xFFDCEAF6),
+    tabletopBottom = Color(0xFFC5DCEE),
+    paper = Color(0xFFF2F8FD),
+    paperSubtle = Color(0xFFE3EFF9),
+    ink = Color(0xFF102A43),
+    inkMuted = Color(0xFF3D6182),
+    inkFaint = Color(0xFF6B8BAA),
+    rule = Color(0xFF9FBED9),
+    sage = Color(0xFF1C7C5D),
+    crimson = Color(0xFFBA2D33),
+    amber = Color(0xFFA86B14),
+    barTrack = Color(0x18102A43),
+    isPaperDark = false,
+)
+
 fun paletteForStyle(style: ReceiptThemeStyle): ReceiptPalette = when (style) {
     ReceiptThemeStyle.CLASSIC -> ClassicReceiptPalette
     ReceiptThemeStyle.ESPRESSO -> EspressoReceiptPalette
@@ -142,5 +239,26 @@ fun paletteForStyle(style: ReceiptThemeStyle): ReceiptPalette = when (style) {
     ReceiptThemeStyle.BLUEPRINT -> BlueprintReceiptPalette
     ReceiptThemeStyle.GOLDEN -> GoldenReceiptPalette
 }
+
+fun paletteForStyle(style: ReceiptThemeStyle, isDark: Boolean): ReceiptPalette =
+    if (isDark) {
+        when (style) {
+            ReceiptThemeStyle.CLASSIC -> ClassicDarkReceiptPalette
+            ReceiptThemeStyle.ESPRESSO -> EspressoReceiptPalette
+            ReceiptThemeStyle.SAKURA -> SakuraDarkReceiptPalette
+            ReceiptThemeStyle.MATCHA -> MatchaDarkReceiptPalette
+            ReceiptThemeStyle.BLUEPRINT -> BlueprintReceiptPalette
+            ReceiptThemeStyle.GOLDEN -> GoldenDarkReceiptPalette
+        }
+    } else {
+        when (style) {
+            ReceiptThemeStyle.CLASSIC -> ClassicReceiptPalette
+            ReceiptThemeStyle.ESPRESSO -> EspressoLightReceiptPalette
+            ReceiptThemeStyle.SAKURA -> SakuraReceiptPalette
+            ReceiptThemeStyle.MATCHA -> MatchaReceiptPalette
+            ReceiptThemeStyle.BLUEPRINT -> BlueprintLightReceiptPalette
+            ReceiptThemeStyle.GOLDEN -> GoldenReceiptPalette
+        }
+    }
 
 val LocalReceiptPalette = staticCompositionLocalOf { ClassicReceiptPalette }

@@ -1,5 +1,9 @@
 package com.example.ui.theme
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -7,9 +11,19 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import com.example.data.AppThemeMode
 import com.example.data.ReceiptThemeStyle
+import kotlinx.coroutines.delay
 
 private fun colorSchemeFromPalette(p: ReceiptPalette) = if (p.isPaperDark) {
     darkColorScheme(
@@ -73,13 +87,42 @@ private val AppShapes = Shapes(
     extraLarge = RoundedCornerShape(26.dp),
 )
 
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 @Composable
 fun TimeCheckTheme(
     receiptThemeStyle: ReceiptThemeStyle = ReceiptThemeStyle.CLASSIC,
+    appThemeMode: AppThemeMode = AppThemeMode.SYSTEM,
     content: @Composable () -> Unit,
 ) {
-    val receiptPalette = paletteForStyle(receiptThemeStyle)
+    val systemDark = isSystemInDarkTheme()
+    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(appThemeMode) {
+        if (appThemeMode == AppThemeMode.REGIONAL_TIME) {
+            while (true) {
+                nowMillis = System.currentTimeMillis()
+                delay(60_000L)
+            }
+        }
+    }
+
+    val isDark = AppThemeMode.resolveIsDark(appThemeMode, systemDark, nowMillis)
+    val receiptPalette = paletteForStyle(receiptThemeStyle, isDark)
     val colorScheme = colorSchemeFromPalette(receiptPalette)
+
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = view.context.findActivity()?.window ?: return@SideEffect
+            val controller = WindowCompat.getInsetsController(window, view)
+            controller.isAppearanceLightStatusBars = !isDark
+            controller.isAppearanceLightNavigationBars = !isDark
+        }
+    }
 
     CompositionLocalProvider(LocalReceiptPalette provides receiptPalette) {
         MaterialTheme(

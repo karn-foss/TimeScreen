@@ -40,6 +40,35 @@ enum class ReceiptThemeStyle(val id: String) {
     }
 }
 
+enum class AppThemeMode(val id: String) {
+    SYSTEM("system"),
+    LIGHT("light"),
+    DARK("dark"),
+    REGIONAL_TIME("regional_time");
+
+    companion object {
+        fun fromId(id: String?): AppThemeMode =
+            entries.firstOrNull { it.id == id } ?: SYSTEM
+
+        fun isNightByLocalTime(nowMillis: Long = System.currentTimeMillis()): Boolean {
+            val cal = Calendar.getInstance().apply { timeInMillis = nowMillis }
+            val hour = cal.get(Calendar.HOUR_OF_DAY)
+            return hour < 6 || hour >= 18
+        }
+
+        fun resolveIsDark(
+            mode: AppThemeMode,
+            systemIsDark: Boolean,
+            nowMillis: Long = System.currentTimeMillis(),
+        ): Boolean = when (mode) {
+            SYSTEM -> systemIsDark
+            LIGHT -> false
+            DARK -> true
+            REGIONAL_TIME -> isNightByLocalTime(nowMillis)
+        }
+    }
+}
+
 @Immutable
 data class ReceiptPreferences(
     val dailyBudgetMinutes: Int = 240,
@@ -51,6 +80,7 @@ data class ReceiptPreferences(
     val bundleQuickPeeks: Boolean = true,
     val includeSelfApp: Boolean = true,
     val receiptThemeStyle: ReceiptThemeStyle = ReceiptThemeStyle.CLASSIC,
+    val appThemeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val dailyNotificationEnabled: Boolean = false,
     val hiddenPackages: Set<String> = emptySet(),
 )

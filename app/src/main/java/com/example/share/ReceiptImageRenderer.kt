@@ -21,6 +21,8 @@ import com.example.data.ReceiptPreferences
 import com.example.data.UsageCourse
 import com.example.data.WeekOverWeekComparison
 import com.example.ui.components.buildBarcodeBars
+import android.content.res.Configuration
+import com.example.data.AppThemeMode
 import com.example.ui.theme.paletteForStyle
 import java.io.File
 import java.io.FileOutputStream
@@ -122,8 +124,11 @@ object ReceiptImageRenderer {
         val bitmap = Bitmap.createBitmap(width, totalHeight, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
 
-        // Match colors to active themed receipt style
-        val palette = paletteForStyle(preferences.receiptThemeStyle)
+        // Match colors to active themed receipt style & dark/light appearance
+        val systemDark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        val isDark = AppThemeMode.resolveIsDark(preferences.appThemeMode, systemDark)
+        val palette = paletteForStyle(preferences.receiptThemeStyle, isDark)
         val tableColor = palette.tabletopBottom.toArgb()
         val paperColor = palette.paper.toArgb()
         val inkColor = palette.ink.toArgb()

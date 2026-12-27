@@ -29,6 +29,7 @@ class PreferencesRepository(private val context: Context) {
         val BUNDLE_QUICK_PEEKS = booleanPreferencesKey("bundle_quick_peeks")
         val INCLUDE_SELF_APP = booleanPreferencesKey("include_self_app_v2")
         val RECEIPT_THEME_STYLE = stringPreferencesKey("paper_theme_mode")
+        val APP_THEME_MODE = stringPreferencesKey("app_theme_mode")
         val DAILY_NOTIFICATION_ENABLED = booleanPreferencesKey("daily_notification_enabled")
         val HIDDEN_PACKAGES = stringSetPreferencesKey("hidden_packages")
     }
@@ -44,6 +45,7 @@ class PreferencesRepository(private val context: Context) {
             bundleQuickPeeks = prefs[Keys.BUNDLE_QUICK_PEEKS] ?: true,
             includeSelfApp = prefs[Keys.INCLUDE_SELF_APP] ?: true,
             receiptThemeStyle = ReceiptThemeStyle.fromId(prefs[Keys.RECEIPT_THEME_STYLE]),
+            appThemeMode = AppThemeMode.fromId(prefs[Keys.APP_THEME_MODE]),
             dailyNotificationEnabled = prefs[Keys.DAILY_NOTIFICATION_ENABLED] ?: false,
             hiddenPackages = prefs[Keys.HIDDEN_PACKAGES] ?: emptySet(),
         )
@@ -87,6 +89,10 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setReceiptThemeStyle(style: ReceiptThemeStyle) {
         context.receiptDataStore.edit { it[Keys.RECEIPT_THEME_STYLE] = style.id }
+    }
+
+    suspend fun setAppThemeMode(mode: AppThemeMode) {
+        context.receiptDataStore.edit { it[Keys.APP_THEME_MODE] = mode.id }
     }
 
     suspend fun setDailyNotificationEnabled(enabled: Boolean) {

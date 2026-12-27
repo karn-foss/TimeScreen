@@ -111,7 +111,10 @@ fun TimeCheckApp(
         viewModel.selectTab(AppTab.CHECK)
     }
 
-    TimeCheckTheme(receiptThemeStyle = state.preferences.receiptThemeStyle) {
+    TimeCheckTheme(
+        receiptThemeStyle = state.preferences.receiptThemeStyle,
+        appThemeMode = state.preferences.appThemeMode,
+    ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val useRail = maxWidth >= 600.dp
 
@@ -219,6 +222,7 @@ fun TimeCheckApp(
                                 onHeaderTitleChange = viewModel::setHeaderTitle,
                                 onDurationFormatChange = viewModel::setDurationFormat,
                                 onReceiptThemeChange = viewModel::setReceiptThemeStyle,
+                                onAppThemeModeChange = viewModel::setAppThemeMode,
                                 onDailyNotifToggle = viewModel::setDailyNotificationEnabled,
                                 onSendTestBill = viewModel::sendTestBillNotification,
                                 onNotifyMessage = viewModel::notifyMessage,

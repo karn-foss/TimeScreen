@@ -9,6 +9,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.R
 import com.example.data.AppTab
+import com.example.data.AppThemeMode
 import com.example.data.AppUsageLineItem
 import com.example.data.DailyReceipt
 import com.example.data.DurationFormat
@@ -93,7 +94,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val filterChanged = prevFilter != null && prevFilter != filterSig
                 lastFilterSig = filterSig
 
-                val widgetSig = "${prefs.receiptThemeStyle}|${prefs.headerTitle}|${prefs.durationFormat}|${prefs.dailyBudgetMinutes}|${prefs.includeSelfApp}|${prefs.hiddenPackages.hashCode()}"
+                val widgetSig = "${prefs.appThemeMode}|${prefs.receiptThemeStyle}|${prefs.headerTitle}|${prefs.durationFormat}|${prefs.dailyBudgetMinutes}|${prefs.includeSelfApp}|${prefs.hiddenPackages.hashCode()}"
                 val prevWidget = lastWidgetSig
                 val widgetChanged = prevWidget != null && prevWidget != widgetSig
                 lastWidgetSig = widgetSig
@@ -208,6 +209,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setReceiptThemeStyle(style: ReceiptThemeStyle) {
         viewModelScope.launch { prefsRepo.setReceiptThemeStyle(style) }
+    }
+
+    fun setAppThemeMode(mode: AppThemeMode) {
+        viewModelScope.launch { prefsRepo.setAppThemeMode(mode) }
     }
 
     fun setDailyNotificationEnabled(enabled: Boolean) {

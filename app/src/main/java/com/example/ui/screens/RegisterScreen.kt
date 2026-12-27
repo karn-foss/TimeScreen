@@ -6,6 +6,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -61,6 +62,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.R
+import com.example.data.AppThemeMode
 import com.example.data.DurationFormat
 import com.example.data.ReceiptFormatters
 import com.example.data.ReceiptPreferences
@@ -83,6 +85,7 @@ fun RegisterScreen(
     onHeaderTitleChange: (String) -> Unit,
     onDurationFormatChange: (DurationFormat) -> Unit,
     onReceiptThemeChange: (ReceiptThemeStyle) -> Unit,
+    onAppThemeModeChange: (AppThemeMode) -> Unit,
     onDailyNotifToggle: (Boolean) -> Unit,
     onSendTestBill: () -> Unit,
     onNotifyMessage: (String) -> Unit,
@@ -148,6 +151,57 @@ fun RegisterScreen(
                     Text(
                         text = stringResource(R.string.register_subtitle),
                         style = MaterialTheme.typography.bodyMedium,
+                        color = palette.inkMuted,
+                    )
+                }
+            }
+
+            // Appearance / Dark Theme Section
+            item {
+                val systemDark = isSystemInDarkTheme()
+                val resolvedDark = AppThemeMode.resolveIsDark(preferences.appThemeMode, systemDark)
+                SettingsCard(
+                    title = stringResource(R.string.setting_section_appearance),
+                    modifier = Modifier.widthIn(max = 560.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.setting_theme_mode_label),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = palette.ink,
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(
+                            listOf(
+                                AppThemeMode.SYSTEM to R.string.theme_mode_system,
+                                AppThemeMode.LIGHT to R.string.theme_mode_light,
+                                AppThemeMode.DARK to R.string.theme_mode_dark,
+                                AppThemeMode.REGIONAL_TIME to R.string.theme_mode_regional,
+                            )
+                        ) { (mode, labelRes) ->
+                            FilterChip(
+                                selected = preferences.appThemeMode == mode,
+                                onClick = { onAppThemeModeChange(mode) },
+                                label = { Text(stringResource(labelRes)) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = palette.ink,
+                                    selectedLabelColor = palette.paper,
+                                ),
+                                modifier = Modifier.testTag("theme_mode_${mode.id}_chip"),
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(
+                            if (preferences.appThemeMode == AppThemeMode.REGIONAL_TIME) {
+                                if (resolvedDark) R.string.theme_mode_regional_dark_desc
+                                else R.string.theme_mode_regional_light_desc
+                            } else {
+                                R.string.theme_mode_widget_sync_desc
+                            }
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
                         color = palette.inkMuted,
                     )
                 }

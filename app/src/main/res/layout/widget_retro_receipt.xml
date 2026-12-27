@@ -7,8 +7,8 @@
     android:orientation="vertical"
     android:padding="10dp">
 
-    <!-- Vintage Crimson Diner Banner -->
     <LinearLayout
+        android:id="@+id/widget_retro_banner"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@drawable/bg_widget_retro_banner"
@@ -42,7 +42,6 @@
             android:src="@drawable/ic_widget_refresh" />
     </LinearLayout>
 
-    <!-- Metadata Line -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -73,7 +72,6 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Double Espresso Rule -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -82,18 +80,19 @@
         android:orientation="vertical">
 
         <TextView
+            android:id="@+id/widget_retro_rule_top_1"
             android:layout_width="match_parent"
             android:layout_height="1.5dp"
             android:background="#362214" />
 
         <TextView
+            android:id="@+id/widget_retro_rule_top_2"
             android:layout_width="match_parent"
             android:layout_height="1dp"
             android:layout_marginTop="1.5dp"
             android:background="#362214" />
     </LinearLayout>
 
-    <!-- Column Header -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -101,6 +100,7 @@
         android:orientation="horizontal">
 
         <TextView
+            android:id="@+id/widget_retro_col_item"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
@@ -112,6 +112,7 @@
             android:textStyle="bold" />
 
         <TextView
+            android:id="@+id/widget_retro_col_time"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:fontFamily="monospace"
@@ -122,237 +123,49 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Top 6 Retro Line Items (dynamically shown/hidden based on widget height) -->
-    <LinearLayout
+    <ListView
+        android:id="@+id/widget_retro_list"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:gravity="center_vertical"
-        android:orientation="vertical">
+        android:divider="@null"
+        android:dividerHeight="0dp"
+        android:listSelector="@android:color/transparent"
+        android:scrollbars="none" />
 
-        <LinearLayout
-            android:id="@+id/widget_retro_row_1"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="3dp"
-            android:orientation="horizontal">
+    <TextView
+        android:id="@+id/widget_retro_empty"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fontFamily="monospace"
+        android:gravity="center"
+        android:text="NO ORDERS LOGGED YET"
+        android:textColor="#6E4E34"
+        android:textSize="10sp"
+        android:visibility="gone" />
 
-            <TextView
-                android:id="@+id/widget_retro_row_1_name"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:fontFamily="monospace"
-                android:maxLines="1"
-                android:text=""
-                android:textColor="#362214"
-                android:textSize="11sp" />
-
-            <TextView
-                android:id="@+id/widget_retro_row_1_time"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:fontFamily="monospace"
-                android:text=""
-                android:textColor="#362214"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:id="@+id/widget_retro_row_2"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="3dp"
-            android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/widget_retro_row_2_name"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:fontFamily="monospace"
-                android:maxLines="1"
-                android:text=""
-                android:textColor="#362214"
-                android:textSize="11sp" />
-
-            <TextView
-                android:id="@+id/widget_retro_row_2_time"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:fontFamily="monospace"
-                android:text=""
-                android:textColor="#362214"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:id="@+id/widget_retro_row_3"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="3dp"
-            android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/widget_retro_row_3_name"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:fontFamily="monospace"
-                android:maxLines="1"
-                android:text=""
-                android:textColor="#362214"
-                android:textSize="11sp" />
-
-            <TextView
-                android:id="@+id/widget_retro_row_3_time"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:fontFamily="monospace"
-                android:text=""
-                android:textColor="#362214"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:id="@+id/widget_retro_row_4"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="3dp"
-            android:orientation="horizontal"
-            android:visibility="gone">
-
-            <TextView
-                android:id="@+id/widget_retro_row_4_name"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:fontFamily="monospace"
-                android:maxLines="1"
-                android:text=""
-                android:textColor="#362214"
-                android:textSize="11sp" />
-
-            <TextView
-                android:id="@+id/widget_retro_row_4_time"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:fontFamily="monospace"
-                android:text=""
-                android:textColor="#362214"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:id="@+id/widget_retro_row_5"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="3dp"
-            android:orientation="horizontal"
-            android:visibility="gone">
-
-            <TextView
-                android:id="@+id/widget_retro_row_5_name"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:fontFamily="monospace"
-                android:maxLines="1"
-                android:text=""
-                android:textColor="#362214"
-                android:textSize="11sp" />
-
-            <TextView
-                android:id="@+id/widget_retro_row_5_time"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:fontFamily="monospace"
-                android:text=""
-                android:textColor="#362214"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:id="@+id/widget_retro_row_6"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:visibility="gone">
-
-            <TextView
-                android:id="@+id/widget_retro_row_6_name"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:fontFamily="monospace"
-                android:maxLines="1"
-                android:text=""
-                android:textColor="#362214"
-                android:textSize="11sp" />
-
-            <TextView
-                android:id="@+id/widget_retro_row_6_time"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:fontFamily="monospace"
-                android:text=""
-                android:textColor="#362214"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <TextView
-            android:id="@+id/widget_retro_empty"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:fontFamily="monospace"
-            android:gravity="center"
-            android:paddingTop="6dp"
-            android:paddingBottom="6dp"
-            android:text="NO ORDERS LOGGED YET"
-            android:textColor="#6E4E34"
-            android:textSize="10sp"
-            android:visibility="gone" />
-    </LinearLayout>
-
-    <!-- Bottom Double Rule -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="5dp"
-        android:layout_marginBottom="5dp"
+        android:layout_marginTop="4dp"
+        android:layout_marginBottom="4dp"
         android:orientation="vertical">
 
         <TextView
+            android:id="@+id/widget_retro_rule_bot_1"
             android:layout_width="match_parent"
             android:layout_height="1.5dp"
             android:background="#362214" />
 
         <TextView
+            android:id="@+id/widget_retro_rule_bot_2"
             android:layout_width="match_parent"
             android:layout_height="1dp"
             android:layout_marginTop="1.5dp"
             android:background="#362214" />
     </LinearLayout>
 
-    <!-- Total Due + Vintage Stamp -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -366,6 +179,7 @@
             android:orientation="vertical">
 
             <TextView
+                android:id="@+id/widget_retro_total_label"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:fontFamily="monospace"
@@ -403,12 +217,11 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Footer Retro Line -->
     <TextView
         android:id="@+id/widget_retro_footer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
+        android:layout_marginTop="3dp"
         android:fontFamily="monospace"
         android:gravity="center"
         android:letterSpacing="0.08"
