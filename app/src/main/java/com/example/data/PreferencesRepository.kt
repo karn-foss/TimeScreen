@@ -32,6 +32,9 @@ class PreferencesRepository(private val context: Context) {
         val APP_THEME_MODE = stringPreferencesKey("app_theme_mode")
         val DAILY_NOTIFICATION_ENABLED = booleanPreferencesKey("daily_notification_enabled")
         val HIDDEN_PACKAGES = stringSetPreferencesKey("hidden_packages")
+        val PER_APP_LIMITS = stringSetPreferencesKey("per_app_limits")
+        val PER_APP_ALERTS_ENABLED = booleanPreferencesKey("per_app_alerts_enabled")
+        val NOTIFIED_LIMIT_KEYS = stringSetPreferencesKey("notified_limit_keys")
     }
 
     val preferencesFlow: Flow<ReceiptPreferences> = context.receiptDataStore.data.map { prefs ->
@@ -48,6 +51,8 @@ class PreferencesRepository(private val context: Context) {
             appThemeMode = AppThemeMode.fromId(prefs[Keys.APP_THEME_MODE]),
             dailyNotificationEnabled = prefs[Keys.DAILY_NOTIFICATION_ENABLED] ?: false,
             hiddenPackages = prefs[Keys.HIDDEN_PACKAGES] ?: emptySet(),
+            perAppLimits = decodeLimits(prefs[Keys.PER_APP_LIMITS]),
+            perAppAlertsEnabled = prefs[Keys.PER_APP_ALERTS_ENABLED] ?: true,
         )
     }
 
@@ -112,4 +117,55 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.HIDDEN_PACKAGES] = current - packageName
         }
     }
+
+    suspend fun setPerAppLimit(packageName: String, minutes: Int?) {
+        context.receiptDataStore.edit { prefs ->
+            val map = decodeLimits(prefs[Keys.PER_APP_LIMITS]).toMutableMap()
+            if (minutes == null || minutes <= 0) {
+                map.remove(packageName)
+            } else {
+                map[packageName] = minutes.coerceIn(5, 480)
+            }
+            prefs[Keys.PER_APP_LIMITS] = encodeLimits(map)
+        }
+    }
+
+    suspend fun setPerAppAlertsEnabled(enabled: Boolean) {
+        context.receiptDataStore.edit { it[Keys.PER_APP_ALERTS_ENABLED] = enabled }
+    }
+
+    suspend fun getNotifiedPackagesForDate(dateKey: String): Set<String> {
+        val raw = context.receiptDataStore.data.first()[Keys.NOTIFIED_LIMIT_KEYS].orEmpty()
+        val prefix = "$dateKey|"
+        return raw.mapNotNull { entry ->
+            if (entry.startsWith(prefix)) entry.removePrefix(prefix) else null
+        }.toSet()
+    }
+
+    suspend fun markLimitNotified(dateKey: String, packageName: String) {
+        val prefix = "$dateKey|"
+        context.receiptDataStore.edit { prefs ->
+            val existing = prefs[Keys.NOTIFIED_LIMIT_KEYS].orEmpty()
+            // Keep only today's entries so the set never grows indefinitely.
+            val cleaned = existing.filterTo(mutableSetOf()) { it.startsWith(prefix) }
+            cleaned.add("$prefix$packageName")
+            prefs[Keys.NOTIFIED_LIMIT_KEYS] = cleaned
+        }
+    }
+
+    private fun decodeLimits(raw: Set<String>?): Map<String, Int> {
+        if (raw.isNullOrEmpty()) return emptyMap()
+        val result = LinkedHashMap<String, Int>(raw.size)
+        for (entry in raw) {
+            val idx = entry.lastIndexOf('=')
+            if (idx <= 0 || idx >= entry.length - 1) continue
+            val pkg = entry.substring(0, idx)
+            val mins = entry.substring(idx + 1).toIntOrNull() ?: continue
+            if (mins > 0) result[pkg] = mins.coerceIn(5, 480)
+        }
+        return result
+    }
+
+    private fun encodeLimits(limits: Map<String, Int>): Set<String> =
+        limits.entries.mapTo(mutableSetOf()) { (pkg, mins) -> "$pkg=$mins" }
 }

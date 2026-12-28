@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -45,6 +47,7 @@ import com.example.data.DurationFormat
 import com.example.data.LedgerDaySummary
 import com.example.data.LedgerFilter
 import com.example.data.MonthlyLedgerSummary
+import com.example.data.OnBudgetStreak
 import com.example.data.ReceiptFormatters
 import com.example.data.ReceiptPreferences
 import com.example.data.WeekOverWeekComparison
@@ -66,6 +69,7 @@ fun LedgerScreen(
     months: List<MonthlyLedgerSummary>,
     archivedDaysCount: Int,
     todayComparison: WeekOverWeekComparison?,
+    onBudgetStreak: OnBudgetStreak,
     preferences: ReceiptPreferences,
     onFilterChange: (LedgerFilter) -> Unit,
     onOpenDayOffset: (Int) -> Unit,
@@ -181,6 +185,18 @@ fun LedgerScreen(
                         }
                     }
                 }
+            }
+
+            // On-Budget Streak stamped banner
+            item {
+                LedgerStreakCard(
+                    streak = onBudgetStreak,
+                    budgetMinutes = preferences.dailyBudgetMinutes,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 560.dp)
+                        .testTag("ledger_streak_card"),
+                )
             }
 
             // Week-over-Week quick comparison banner
@@ -730,6 +746,110 @@ private fun LedgerStubCard(
                     style = ReceiptTextStyles.FooterFinePrint,
                     color = accent,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LedgerStreakCard(
+    streak: OnBudgetStreak,
+    budgetMinutes: Int,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalReceiptPalette.current
+    val capFormatted = ReceiptFormatters.formatMinutesBudget(budgetMinutes)
+    val accent = when {
+        streak.todayExceeded -> palette.crimson
+        streak.currentDays >= 7 -> palette.amber
+        streak.currentDays > 0 -> palette.sage
+        else -> palette.inkFaint
+    }
+    val stampTopText = "${streak.currentDays}D"
+    val stampBottomText = stringResource(
+        if (streak.todayExceeded) R.string.streak_stamp_reset else R.string.streak_stamp_short
+    )
+    val bodyCopy = when {
+        streak.todayExceeded -> stringResource(R.string.streak_card_reset, capFormatted)
+        streak.currentDays == 0 -> stringResource(R.string.streak_card_empty, capFormatted)
+        streak.currentDays == 1 -> stringResource(R.string.streak_card_active_single, capFormatted)
+        else -> stringResource(R.string.streak_card_active, streak.currentDays, capFormatted)
+    }
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = palette.paper,
+        shadowElevation = 2.dp,
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            // Rotated vintage double-border rubber stamp badge
+            Box(
+                modifier = Modifier
+                    .rotate(if (streak.todayExceeded) 5f else -6f)
+                    .background(accent.copy(alpha = 0.09f), RoundedCornerShape(8.dp))
+                    .border(2.dp, accent.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
+                    .padding(2.dp)
+                    .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = stampTopText,
+                        style = ReceiptTextStyles.Stamp,
+                        color = accent,
+                    )
+                    Text(
+                        text = stampBottomText,
+                        style = ReceiptTextStyles.FooterFinePrint,
+                        color = accent.copy(alpha = 0.9f),
+                    )
+                }
+            }
+
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.streak_card_title),
+                        style = ReceiptTextStyles.CourseHeader,
+                        color = accent,
+                    )
+                    if (streak.bestDays > 0) {
+                        Text(
+                            text = stringResource(R.string.streak_best_pill, streak.bestDays),
+                            style = ReceiptTextStyles.FooterFinePrint,
+                            color = palette.inkMuted,
+                            modifier = Modifier
+                                .background(palette.paperSubtle, RoundedCornerShape(4.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(3.dp))
+                Text(
+                    text = bodyCopy,
+                    style = ReceiptTextStyles.Meta,
+                    color = palette.ink,
+                )
+                if (streak.currentDays > 0 && !streak.includesToday && !streak.todayExceeded) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(R.string.streak_card_through_yesterday, capFormatted),
+                        style = ReceiptTextStyles.FooterFinePrint,
+                        color = palette.inkFaint,
+                    )
+                }
             }
         }
     }

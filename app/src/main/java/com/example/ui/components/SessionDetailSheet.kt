@@ -14,18 +14,27 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,8 +58,10 @@ fun SessionDetailSheet(
     item: AppUsageLineItem,
     totalDayMs: Long,
     durationFormat: DurationFormat,
+    currentLimitMinutes: Int?,
     iconBitmap: ImageBitmap?,
     onDismiss: () -> Unit,
+    onSetAppLimit: (String, Int?) -> Unit,
     onHideApp: (String) -> Unit,
 ) {
     val palette = LocalReceiptPalette.current
@@ -146,7 +157,16 @@ fun SessionDetailSheet(
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
+            PerAppLimitControl(
+                packageName = item.packageName,
+                usedMs = item.totalTimeMs,
+                currentLimitMinutes = currentLimitMinutes,
+                durationFormat = durationFormat,
+                onSetAppLimit = onSetAppLimit,
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
             Text(
                 text = stringResource(R.string.detail_sessions_title),
                 style = ReceiptTextStyles.ColumnHeader,
@@ -242,6 +262,112 @@ private fun DetailMetricBox(
                 text = value,
                 style = ReceiptTextStyles.LineItemBold,
                 color = palette.ink,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PerAppLimitControl(
+    packageName: String,
+    usedMs: Long,
+    currentLimitMinutes: Int?,
+    durationFormat: DurationFormat,
+    onSetAppLimit: (String, Int?) -> Unit,
+) {
+    val palette = LocalReceiptPalette.current
+    var sliderDraft by remember(packageName, currentLimitMinutes) {
+        mutableStateOf(currentLimitMinutes)
+    }
+    val activeLimit = sliderDraft
+    val statusText = if (activeLimit == null) {
+        stringResource(R.string.detail_app_limit_none)
+    } else {
+        val capMs = activeLimit * 60_000L
+        val capStr = ReceiptFormatters.formatMinutesBudget(activeLimit)
+        if (usedMs > capMs) {
+            stringResource(
+                R.string.detail_app_limit_over,
+                capStr,
+                ReceiptFormatters.formatDuration(usedMs - capMs, durationFormat, false),
+            )
+        } else {
+            stringResource(
+                R.string.detail_app_limit_remaining,
+                capStr,
+                ReceiptFormatters.formatDuration(capMs - usedMs, durationFormat, false),
+            )
+        }
+    }
+    val isOver = activeLimit != null && usedMs > activeLimit * 60_000L
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(palette.paperSubtle, RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.detail_app_limit_title),
+                style = ReceiptTextStyles.CourseHeader,
+                color = palette.amber,
+            )
+            Text(
+                text = statusText,
+                style = ReceiptTextStyles.FooterFinePrint,
+                color = when {
+                    isOver -> palette.crimson
+                    activeLimit != null -> palette.sage
+                    else -> palette.inkMuted
+                },
+            )
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        val presets: List<Int?> = listOf(null, 15, 30, 45, 60, 120)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(presets) { mins ->
+                val label = when (mins) {
+                    null -> stringResource(R.string.detail_app_limit_off)
+                    60 -> "1h"
+                    120 -> "2h"
+                    else -> "${mins}m"
+                }
+                FilterChip(
+                    selected = activeLimit == mins,
+                    onClick = {
+                        sliderDraft = mins
+                        onSetAppLimit(packageName, mins)
+                    },
+                    label = { Text(label) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = if (isOver && activeLimit == mins) palette.crimson else palette.ink,
+                        selectedLabelColor = palette.paper,
+                    ),
+                    modifier = Modifier.testTag("app_limit_chip_${mins ?: "off"}"),
+                )
+            }
+        }
+        if (activeLimit != null) {
+            Slider(
+                value = activeLimit.toFloat(),
+                onValueChange = { raw ->
+                    sliderDraft = ((raw / 5f).roundToInt() * 5).coerceIn(5, 240)
+                },
+                onValueChangeFinished = {
+                    onSetAppLimit(packageName, sliderDraft)
+                },
+                valueRange = 5f..240f,
+                colors = SliderDefaults.colors(
+                    thumbColor = if (isOver) palette.crimson else palette.ink,
+                    activeTrackColor = if (isOver) palette.crimson else palette.ink,
+                    inactiveTrackColor = palette.rule,
+                ),
+                modifier = Modifier.testTag("app_limit_slider"),
             )
         }
     }

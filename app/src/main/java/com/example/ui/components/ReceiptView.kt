@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.AppUsageLineItem
 import com.example.data.DailyReceipt
+import com.example.data.OnBudgetStreak
 import com.example.data.ReceiptFormatters
 import com.example.data.ReceiptPreferences
 import com.example.data.UsageCourse
@@ -73,6 +74,7 @@ fun ReceiptView(
     onItemClick: (AppUsageLineItem) -> Unit,
     iconProvider: (String) -> ImageBitmap?,
     modifier: Modifier = Modifier,
+    onBudgetStreak: OnBudgetStreak = OnBudgetStreak(),
 ) {
     val palette = LocalReceiptPalette.current
     val (mainItems, quickPeeks) = remember(receipt.items, preferences.bundleQuickPeeks) {
@@ -475,6 +477,28 @@ fun ReceiptView(
                 rotationDegrees = if (isOverBudget) 5f else -6f,
             )
 
+            val isTodayReceipt = remember(receipt.dateKey) {
+                receipt.dateKey == ReceiptFormatters.dateKey(ReceiptFormatters.startOfDay(0))
+            }
+            if (isTodayReceipt && !isOverBudget && onBudgetStreak.currentDays > 0) {
+                Spacer(modifier = Modifier.height(10.dp))
+                val streakColor = if (onBudgetStreak.currentDays >= 7) palette.amber else palette.sage
+                val streakLabel = if (onBudgetStreak.currentDays == 1) {
+                    stringResource(R.string.streak_stamp_single)
+                } else {
+                    stringResource(R.string.streak_stamp_label, onBudgetStreak.currentDays)
+                }
+                val bestLabel = if (onBudgetStreak.bestDays > onBudgetStreak.currentDays) {
+                    stringResource(R.string.streak_stamp_best, onBudgetStreak.bestDays)
+                } else null
+                StampedStreakBadge(
+                    streakLabel = streakLabel,
+                    bestLabel = bestLabel,
+                    color = streakColor,
+                    modifier = Modifier.testTag("receipt_streak_badge"),
+                )
+            }
+
             Spacer(modifier = Modifier.height(20.dp))
 
             // Thermal Barcode
@@ -544,6 +568,8 @@ private fun ReceiptLineItemRow(
 ) {
     val palette = LocalReceiptPalette.current
     val fraction = (item.totalTimeMs.toFloat() / maxItemMs.toFloat()).coerceIn(0.03f, 1f)
+    val limitMinutes = preferences.perAppLimits[item.packageName]
+    val isOverLimit = limitMinutes != null && item.totalTimeMs > limitMinutes * 60_000L
 
     Column(
         modifier = Modifier
@@ -589,6 +615,27 @@ private fun ReceiptLineItemRow(
                 modifier = Modifier.weight(1f, fill = false),
             )
 
+            if (limitMinutes != null && !compact) {
+                Spacer(modifier = Modifier.width(6.dp))
+                val capText = if (isOverLimit) {
+                    "OVER ${ReceiptFormatters.formatMinutesBudget(limitMinutes)}"
+                } else {
+                    "CAP ${ReceiptFormatters.formatMinutesBudget(limitMinutes)}"
+                }
+                Text(
+                    text = capText,
+                    style = ReceiptTextStyles.FooterFinePrint,
+                    color = if (isOverLimit) palette.crimson else palette.sage,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .background(
+                            color = (if (isOverLimit) palette.crimson else palette.sage).copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(4.dp),
+                        )
+                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                )
+            }
+
             DotLeaderGap(
                 modifier = Modifier
                     .weight(1f)
@@ -602,7 +649,11 @@ private fun ReceiptLineItemRow(
                     preferences.durationFormat,
                 ),
                 style = if (compact) ReceiptTextStyles.Meta else ReceiptTextStyles.LineItemBold,
-                color = if (compact) palette.inkMuted else palette.ink,
+                color = when {
+                    isOverLimit -> palette.crimson
+                    compact -> palette.inkMuted
+                    else -> palette.ink
+                },
                 textAlign = TextAlign.End,
                 maxLines = 1,
             )
@@ -622,7 +673,8 @@ private fun ReceiptLineItemRow(
                         .fillMaxWidth(fraction)
                         .height(2.5.dp)
                         .background(
-                            color = palette.ink.copy(alpha = 0.55f),
+                            color = if (isOverLimit) palette.crimson.copy(alpha = 0.85f)
+                            else palette.ink.copy(alpha = 0.55f),
                             shape = RoundedCornerShape(2.dp),
                         )
                 )

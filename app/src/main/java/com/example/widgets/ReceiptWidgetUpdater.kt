@@ -25,6 +25,7 @@ import com.example.data.UsageHistoryRepository
 import com.example.data.UsageStatsRepository
 import com.example.data.WeekOverWeekComparison
 import com.example.data.db.TimeCheckDatabase
+import com.example.notifications.AppLimitNotifier
 import com.example.ui.theme.paletteForStyle
 import java.util.Locale
 import kotlin.math.abs
@@ -84,6 +85,9 @@ object ReceiptWidgetUpdater {
         val usageRepo = UsageStatsRepository(context)
         val hasAccess = usageRepo.hasUsageAccess()
         val receipt = if (hasAccess) usageRepo.loadDailyReceipt(0, prefs) else null
+        if (receipt != null) {
+            AppLimitNotifier.checkAndNotify(context, receipt, prefs)
+        }
         val comparison = receipt?.let {
             val historyRepo = UsageHistoryRepository(TimeCheckDatabase.getInstance(context).dailyUsageDao())
             val lastWeekCal = ReceiptFormatters.startOfDay(-7)
@@ -215,6 +219,7 @@ object ReceiptWidgetUpdater {
         emptyViewId: Int,
         nameColor: Int,
         timeColor: Int,
+        alertColor: Int,
         fontVariant: Int,
         textSizeSp: Float,
         durationFormat: DurationFormat,
@@ -236,6 +241,7 @@ object ReceiptWidgetUpdater {
             putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
             putExtra(ReceiptWidgetListService.EXTRA_NAME_COLOR, nameColor)
             putExtra(ReceiptWidgetListService.EXTRA_TIME_COLOR, timeColor)
+            putExtra(ReceiptWidgetListService.EXTRA_ALERT_COLOR, alertColor)
             putExtra(ReceiptWidgetListService.EXTRA_FONT_VARIANT, fontVariant)
             putExtra(ReceiptWidgetListService.EXTRA_TEXT_SIZE_SP, textSizeSp)
             putExtra(ReceiptWidgetListService.EXTRA_DURATION_FORMAT, durationFormat.id)
@@ -438,6 +444,7 @@ object ReceiptWidgetUpdater {
             emptyViewId = R.id.widget_bill_empty,
             nameColor = ink,
             timeColor = ink,
+            alertColor = crimson,
             fontVariant = ReceiptWidgetListService.FONT_MONO,
             textSizeSp = rowTextSize,
             durationFormat = prefs.durationFormat,
@@ -565,6 +572,7 @@ object ReceiptWidgetUpdater {
             emptyViewId = R.id.widget_retro_empty,
             nameColor = ink,
             timeColor = ink,
+            alertColor = crimson,
             fontVariant = ReceiptWidgetListService.FONT_MONO,
             textSizeSp = rowTextSize,
             durationFormat = prefs.durationFormat,
@@ -710,6 +718,7 @@ object ReceiptWidgetUpdater {
             emptyViewId = R.id.ws_empty,
             nameColor = p.ink,
             timeColor = timeColor,
+            alertColor = p.alert,
             fontVariant = spec.variant.fontVariant,
             textSizeSp = rowTextSize,
             durationFormat = prefs.durationFormat,
@@ -817,6 +826,7 @@ object ReceiptWidgetUpdater {
             emptyViewId = R.id.ws2_empty,
             nameColor = ink,
             timeColor = timeColor,
+            alertColor = alert,
             fontVariant = look.fontVariant,
             textSizeSp = 10f,
             durationFormat = prefs.durationFormat,

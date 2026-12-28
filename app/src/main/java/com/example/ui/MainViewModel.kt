@@ -16,6 +16,7 @@ import com.example.data.DurationFormat
 import com.example.data.LedgerDaySummary
 import com.example.data.LedgerFilter
 import com.example.data.MonthlyLedgerSummary
+import com.example.data.OnBudgetStreak
 import com.example.data.PreferencesRepository
 import com.example.data.ReceiptFormatters
 import com.example.data.ReceiptPreferences
@@ -25,6 +26,7 @@ import com.example.data.UsageStatsRepository
 import com.example.data.WeekOverWeekComparison
 import com.example.data.db.DailyUsageRecordEntity
 import com.example.data.db.TimeCheckDatabase
+import com.example.notifications.AppLimitNotifier
 import com.example.notifications.DailyBillScheduler
 import com.example.notifications.DailyReceiptReceiver
 import com.example.share.ReceiptImageRenderer
@@ -46,6 +48,7 @@ data class MainUiState(
     val dayOffset: Int = 0,
     val receipt: DailyReceipt? = null,
     val weekComparison: WeekOverWeekComparison? = null,
+    val onBudgetStreak: OnBudgetStreak = OnBudgetStreak(),
     val isLoadingReceipt: Boolean = false,
     val isRefreshing: Boolean = false,
     val isSharing: Boolean = false,
@@ -76,6 +79,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var lastFilterSig: Pair<Boolean, Set<String>>? = null
     private var lastWidgetSig: String? = null
     private var lastNotifEnabled: Boolean? = null
+    private var latestTodayTotalMs: Long? = null
 
     init {
         val granted = usageRepo.hasUsageAccess()
@@ -94,7 +98,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val filterChanged = prevFilter != null && prevFilter != filterSig
                 lastFilterSig = filterSig
 
-                val widgetSig = "${prefs.appThemeMode}|${prefs.receiptThemeStyle}|${prefs.headerTitle}|${prefs.durationFormat}|${prefs.dailyBudgetMinutes}|${prefs.includeSelfApp}|${prefs.hiddenPackages.hashCode()}"
+                val widgetSig = "${prefs.appThemeMode}|${prefs.receiptThemeStyle}|${prefs.headerTitle}|${prefs.durationFormat}|${prefs.dailyBudgetMinutes}|${prefs.includeSelfApp}|${prefs.hiddenPackages.hashCode()}|${prefs.perAppLimits.hashCode()}"
                 val prevWidget = lastWidgetSig
                 val widgetChanged = prevWidget != null && prevWidget != widgetSig
                 lastWidgetSig = widgetSig
@@ -113,8 +117,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (filterChanged && _uiState.value.hasUsageAccess) {
                     loadReceipt(isManualRefresh = false)
                     loadLedger(syncFromSystem = true)
-                } else if (budgetChanged && _uiState.value.ledgerFilter == LedgerFilter.YEARLY && _uiState.value.ledgerDays.isNotEmpty()) {
-                    recomputeMonthlySummaries()
+                } else if (budgetChanged && _uiState.value.hasUsageAccess) {
+                    if (_uiState.value.ledgerFilter == LedgerFilter.YEARLY && _uiState.value.ledgerDays.isNotEmpty()) {
+                        recomputeMonthlySummaries()
+                    }
+                    refreshStreak()
                 }
             }
         }
@@ -193,6 +200,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             prefsRepo.restorePackage(packageName)
         }
+    }
+
+    fun setPerAppLimit(packageName: String, minutes: Int?) {
+        val context = getApplication<Application>()
+        viewModelScope.launch {
+            prefsRepo.setPerAppLimit(packageName, minutes)
+            val currentReceipt = _uiState.value.receipt
+            if (minutes != null && currentReceipt != null && _uiState.value.dayOffset == 0) {
+                AppLimitNotifier.checkAndNotify(
+                    context = context,
+                    receipt = currentReceipt,
+                    prefs = _uiState.value.preferences.copy(
+                        perAppLimits = _uiState.value.preferences.perAppLimits + (packageName to minutes),
+                    ),
+                )
+            }
+        }
+    }
+
+    fun setPerAppAlertsEnabled(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setPerAppAlertsEnabled(enabled) }
     }
 
     fun setDailyBudgetMinutes(minutes: Int) {
@@ -383,6 +411,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             if (offset == 0) {
+                latestTodayTotalMs = finalReceipt.totalTimeMs
+                refreshStreak(finalReceipt.totalTimeMs)
+                AppLimitNotifier.checkAndNotify(getApplication(), finalReceipt, prefs)
                 ReceiptWidgetUpdater.updateAllWidgets(getApplication())
             }
         }
@@ -416,6 +447,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     isLoadingLedger = false,
                 )
             }
+            refreshStreak()
+        }
+    }
+
+    private fun refreshStreak(todayTotalMsOverride: Long? = null) {
+        viewModelScope.launch {
+            val budgetMs = _uiState.value.preferences.dailyBudgetMinutes * 60_000L
+            val yearlyRecords = historyRepo.getSince(LedgerFilter.YEARLY.days)
+            val totalsByKey = yearlyRecords.associate { it.dateKey to it.totalTimeMs }
+            val streak = OnBudgetStreak.compute(
+                recordsByKey = totalsByKey,
+                todayTotalMs = todayTotalMsOverride ?: latestTodayTotalMs,
+                budgetMs = budgetMs,
+            )
+            _uiState.update { it.copy(onBudgetStreak = streak) }
         }
     }
 

@@ -184,6 +184,7 @@ fun TimeCheckApp(
                                 dayOffset = state.dayOffset,
                                 receipt = state.receipt,
                                 weekComparison = state.weekComparison,
+                                onBudgetStreak = state.onBudgetStreak,
                                 printRevision = state.printRevision,
                                 preferences = state.preferences,
                                 onPreviousDay = { viewModel.stepDay(-1) },
@@ -207,6 +208,7 @@ fun TimeCheckApp(
                                 months = state.ledgerMonths,
                                 archivedDaysCount = state.archivedDaysCount,
                                 todayComparison = if (state.dayOffset == 0) state.weekComparison else null,
+                                onBudgetStreak = state.onBudgetStreak,
                                 preferences = state.preferences,
                                 onFilterChange = viewModel::setLedgerFilter,
                                 onOpenDayOffset = viewModel::jumpToDayOffset,
@@ -231,6 +233,8 @@ fun TimeCheckApp(
                                 onShowIconsChange = viewModel::setShowIcons,
                                 onBundlePeeksChange = viewModel::setBundleQuickPeeks,
                                 onIncludeSelfChange = viewModel::setIncludeSelfApp,
+                                onPerAppAlertsToggle = viewModel::setPerAppAlertsEnabled,
+                                onSetAppLimit = viewModel::setPerAppLimit,
                                 onRestorePackage = viewModel::restorePackage,
                                 onOpenUsageSettings = { viewModel.openUsageAccessSettings() },
                             )
@@ -244,8 +248,10 @@ fun TimeCheckApp(
                     item = detailItem,
                     totalDayMs = state.receipt?.totalTimeMs ?: detailItem.totalTimeMs,
                     durationFormat = state.preferences.durationFormat,
+                    currentLimitMinutes = state.preferences.perAppLimits[detailItem.packageName],
                     iconBitmap = viewModel.getAppIconBitmap(detailItem.packageName),
                     onDismiss = viewModel::dismissDetailItem,
+                    onSetAppLimit = viewModel::setPerAppLimit,
                     onHideApp = viewModel::hidePackage,
                 )
             }

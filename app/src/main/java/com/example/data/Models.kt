@@ -83,6 +83,8 @@ data class ReceiptPreferences(
     val appThemeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val dailyNotificationEnabled: Boolean = false,
     val hiddenPackages: Set<String> = emptySet(),
+    val perAppLimits: Map<String, Int> = emptyMap(),
+    val perAppAlertsEnabled: Boolean = true,
 )
 
 @Immutable
@@ -192,6 +194,68 @@ data class WeekOverWeekComparison(
                 lastWeekDateMillis = lastWeekDateMillis,
                 lastWeekDayName = dayName,
                 percentDiff = pct,
+            )
+        }
+    }
+}
+
+@Immutable
+data class OnBudgetStreak(
+    val currentDays: Int = 0,
+    val bestDays: Int = 0,
+    val includesToday: Boolean = false,
+    val todayExceeded: Boolean = false,
+) {
+    companion object {
+        fun compute(
+            recordsByKey: Map<String, Long>,
+            todayTotalMs: Long?,
+            budgetMs: Long,
+            maxLookbackDays: Int = LedgerFilter.YEARLY.days,
+        ): OnBudgetStreak {
+            if (budgetMs <= 0L) return OnBudgetStreak()
+
+            val todayKey = ReceiptFormatters.dateKey(ReceiptFormatters.startOfDay(0))
+            val effectiveTodayMs = todayTotalMs ?: recordsByKey[todayKey] ?: 0L
+            val todayExceeded = effectiveTodayMs > budgetMs
+            val includesToday = effectiveTodayMs in 1L..budgetMs
+
+            var current = 0
+            if (!todayExceeded) {
+                var offset = if (includesToday) 0 else -1
+                while (offset >= -(maxLookbackDays - 1)) {
+                    val key = ReceiptFormatters.dateKey(ReceiptFormatters.startOfDay(offset))
+                    val ms = if (offset == 0) effectiveTodayMs else (recordsByKey[key] ?: 0L)
+                    if (ms in 1L..budgetMs) {
+                        current++
+                        offset--
+                    } else {
+                        break
+                    }
+                }
+            }
+
+            var best = 0
+            var run = 0
+            val cal = ReceiptFormatters.startOfDay(-(maxLookbackDays - 1))
+            for (i in 0 until maxLookbackDays) {
+                val isToday = i == maxLookbackDays - 1
+                val key = ReceiptFormatters.dateKey(cal)
+                val ms = if (isToday) effectiveTodayMs else (recordsByKey[key] ?: 0L)
+                if (ms in 1L..budgetMs) {
+                    run++
+                    if (run > best) best = run
+                } else {
+                    run = 0
+                }
+                cal.add(Calendar.DAY_OF_YEAR, 1)
+            }
+
+            return OnBudgetStreak(
+                currentDays = current,
+                bestDays = best,
+                includesToday = includesToday,
+                todayExceeded = todayExceeded,
             )
         }
     }

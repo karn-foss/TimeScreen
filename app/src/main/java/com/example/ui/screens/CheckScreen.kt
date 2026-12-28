@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.AppUsageLineItem
 import com.example.data.DailyReceipt
+import com.example.data.OnBudgetStreak
 import com.example.data.ReceiptFormatters
 import com.example.data.ReceiptPreferences
 import com.example.data.ReceiptThemeStyle
@@ -80,6 +81,7 @@ fun CheckScreen(
     dayOffset: Int,
     receipt: DailyReceipt?,
     weekComparison: WeekOverWeekComparison?,
+    onBudgetStreak: OnBudgetStreak,
     printRevision: Int,
     preferences: ReceiptPreferences,
     onPreviousDay: () -> Unit,
@@ -344,6 +346,7 @@ fun CheckScreen(
                                     onItemClick = onItemClick,
                                     iconProvider = iconProvider,
                                     modifier = Modifier.widthIn(max = 500.dp),
+                                    onBudgetStreak = onBudgetStreak,
                                 )
                             }
                         }

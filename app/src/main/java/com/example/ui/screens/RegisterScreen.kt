@@ -33,6 +33,7 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.PrivacyTip
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -94,6 +95,8 @@ fun RegisterScreen(
     onShowIconsChange: (Boolean) -> Unit,
     onBundlePeeksChange: (Boolean) -> Unit,
     onIncludeSelfChange: (Boolean) -> Unit,
+    onPerAppAlertsToggle: (Boolean) -> Unit,
+    onSetAppLimit: (String, Int?) -> Unit,
     onRestorePackage: (String) -> Unit,
     onOpenUsageSettings: () -> Unit,
     modifier: Modifier = Modifier,
@@ -102,6 +105,7 @@ fun RegisterScreen(
     val context = LocalContext.current
     var showTitleDialog by remember { mutableStateOf(false) }
     var showHiddenSheet by remember { mutableStateOf(false) }
+    var showLimitsSheet by remember { mutableStateOf(false) }
 
     val hasNotifPermission = {
         Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
@@ -126,6 +130,16 @@ fun RegisterScreen(
         if (granted) {
             onSendTestBill()
         } else {
+            onNotifyMessage(context.getString(R.string.notif_permission_needed))
+        }
+    }
+    val appAlertPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            onPerAppAlertsToggle(true)
+        } else {
+            onPerAppAlertsToggle(false)
             onNotifyMessage(context.getString(R.string.notif_permission_needed))
         }
     }
@@ -456,6 +470,21 @@ fun RegisterScreen(
                     ) {
                         Text(stringResource(R.string.action_send_test_bill))
                     }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    ReceiptDashedDivider(color = palette.rule.copy(alpha = 0.55f))
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.setting_per_app_alerts),
+                        description = stringResource(R.string.setting_per_app_alerts_desc),
+                        checked = preferences.perAppAlertsEnabled && notifGranted,
+                        onCheckedChange = { next ->
+                            if (next && !hasNotifPermission() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                appAlertPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                onPerAppAlertsToggle(next)
+                            }
+                        },
+                        testTag = "switch_per_app_alerts",
+                    )
                 }
             }
 
@@ -532,6 +561,46 @@ fun RegisterScreen(
                             )
                             Text(
                                 text = stringResource(R.string.setting_hidden_apps_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.inkMuted,
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Outlined.ChevronRight,
+                            contentDescription = null,
+                            tint = palette.inkFaint,
+                        )
+                    }
+
+                    ReceiptDashedDivider(color = palette.rule.copy(alpha = 0.55f))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .clickable { showLimitsSheet = true }
+                            .padding(vertical = 8.dp)
+                            .testTag("app_limits_row"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Timer,
+                            contentDescription = null,
+                            tint = palette.amber,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(
+                                    R.string.setting_app_limits,
+                                    preferences.perAppLimits.size,
+                                ),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = palette.ink,
+                            )
+                            Text(
+                                text = stringResource(R.string.setting_app_limits_desc),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = palette.inkMuted,
                             )
@@ -694,6 +763,86 @@ fun RegisterScreen(
                                 modifier = Modifier.testTag("restore_app_$pkg"),
                             ) {
                                 Text(stringResource(R.string.hidden_sheet_restore))
+                            }
+                        }
+                        ReceiptDashedDivider(color = palette.rule.copy(alpha = 0.5f))
+                    }
+                }
+            }
+        }
+    }
+
+    if (showLimitsSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showLimitsSheet = false },
+            containerColor = palette.paper,
+            contentColor = palette.ink,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 22.dp)
+                    .padding(bottom = 24.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.limits_sheet_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = palette.ink,
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                if (preferences.perAppLimits.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.limits_sheet_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.inkMuted,
+                        modifier = Modifier.padding(vertical = 12.dp),
+                    )
+                } else {
+                    val limitList = preferences.perAppLimits.entries.sortedBy { resolveAppLabel(it.key) }
+                    limitList.forEach { (pkg, mins) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 52.dp)
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = resolveAppLabel(pkg),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = palette.ink,
+                                )
+                                Text(
+                                    text = "${ReceiptFormatters.formatMinutesBudget(mins)} / day",
+                                    style = ReceiptTextStyles.FooterFinePrint,
+                                    color = palette.amber,
+                                )
+                            }
+                            TextButton(
+                                onClick = {
+                                    val next = (mins - 15).coerceAtLeast(5)
+                                    onSetAppLimit(pkg, next)
+                                },
+                                modifier = Modifier.testTag("limit_minus_$pkg"),
+                            ) { Text("-15m") }
+                            TextButton(
+                                onClick = {
+                                    val next = (mins + 15).coerceAtMost(480)
+                                    onSetAppLimit(pkg, next)
+                                },
+                                modifier = Modifier.testTag("limit_plus_$pkg"),
+                            ) { Text("+15m") }
+                            TextButton(
+                                onClick = { onSetAppLimit(pkg, null) },
+                                modifier = Modifier.testTag("limit_remove_$pkg"),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.limits_sheet_remove),
+                                    color = palette.crimson,
+                                )
                             }
                         }
                         ReceiptDashedDivider(color = palette.rule.copy(alpha = 0.5f))

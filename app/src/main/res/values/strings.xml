@@ -100,6 +100,20 @@
     <string name="ledger_monthly_stub_days">%1$d active days</string>
     <string name="ledger_monthly_avg_fmt">avg %1$s/day</string>
 
+    <!-- On-Budget Streaks -->
+    <string name="streak_stamp_label">%1$d-DAY STREAK</string>
+    <string name="streak_stamp_single">DAY 1 STREAK</string>
+    <string name="streak_stamp_best">BEST %1$dD</string>
+    <string name="streak_stamp_short">STREAK</string>
+    <string name="streak_stamp_reset">RESET</string>
+    <string name="streak_card_title">ON-BUDGET STREAK</string>
+    <string name="streak_card_active">%1$d consecutive days under your %2$s cap</string>
+    <string name="streak_card_active_single">1 day under your %1$s cap — keep it rolling</string>
+    <string name="streak_card_through_yesterday">Through yesterday · under %1$s cap</string>
+    <string name="streak_card_reset">Today crossed your %1$s cap — fresh start tomorrow</string>
+    <string name="streak_card_empty">Stay under %1$s today to stamp Day 1</string>
+    <string name="streak_best_pill">BEST: %1$dD</string>
+
     <!-- Week-over-Week Comparison -->
     <string name="comparison_label">VS LAST %1$s</string>
     <string name="comparison_more">Used %1$d%% more than last week on this day</string>
@@ -175,6 +189,24 @@
     <string name="hidden_sheet_restore">Restore</string>
     <string name="setting_include_self">Include TimeCheck Itself</string>
     <string name="setting_include_self_desc">Count time spent reading your receipts</string>
+
+    <!-- Per-App Limits & Soft Alerts -->
+    <string name="detail_app_limit_title">DAILY APP LIMIT</string>
+    <string name="detail_app_limit_none">No daily limit set</string>
+    <string name="detail_app_limit_remaining">%1$s cap · %2$s left today</string>
+    <string name="detail_app_limit_over">%1$s cap · %2$s over limit</string>
+    <string name="detail_app_limit_off">Off</string>
+    <string name="setting_per_app_alerts">Per-App Soft Alerts</string>
+    <string name="setting_per_app_alerts_desc">Notify once a day when an app crosses its limit</string>
+    <string name="setting_app_limits">App Limits (%1$d)</string>
+    <string name="setting_app_limits_desc">Manage daily caps set on individual apps</string>
+    <string name="limits_sheet_title">Per-App Limits</string>
+    <string name="limits_sheet_empty">No per-app limits yet. Tap any app on your receipt to set a daily cap.</string>
+    <string name="limits_sheet_remove">Remove</string>
+    <string name="notif_limit_channel_name">App Limit Alerts</string>
+    <string name="notif_limit_channel_desc">Gentle daily nudge when an app reaches its configured time limit.</string>
+    <string name="notif_limit_title">Soft Limit Reached · %1$s</string>
+    <string name="notif_limit_body">%1$s used today (limit %2$s).</string>
 
     <!-- Appearance / Theme Mode -->
     <string name="setting_section_appearance">APPEARANCE &amp; WIDGET THEME</string>

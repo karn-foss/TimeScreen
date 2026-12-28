@@ -269,6 +269,49 @@ fun VintageRubberStamp(
     }
 }
 
+/**
+ * Compact angled double-bordered streak stamp rendered on the daily receipt.
+ */
+@Composable
+fun StampedStreakBadge(
+    streakLabel: String,
+    bestLabel: String?,
+    color: Color,
+    modifier: Modifier = Modifier,
+    rotationDegrees: Float = 3f,
+) {
+    val outerShape = RoundedCornerShape(10.dp)
+    val innerShape = RoundedCornerShape(8.dp)
+    Box(
+        modifier = modifier
+            .rotate(rotationDegrees)
+            .background(color.copy(alpha = 0.08f), outerShape)
+            .border(width = 1.5.dp, color = color.copy(alpha = 0.8f), shape = outerShape)
+            .padding(2.dp)
+            .border(width = 0.8.dp, color = color.copy(alpha = 0.55f), shape = innerShape)
+            .padding(horizontal = 12.dp, vertical = 5.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.foundation.layout.Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = "★ $streakLabel",
+                style = ReceiptTextStyles.CourseHeader,
+                color = color.copy(alpha = 0.95f),
+            )
+            if (bestLabel != null) {
+                Text(
+                    text = "·  $bestLabel",
+                    style = ReceiptTextStyles.FooterFinePrint,
+                    color = color.copy(alpha = 0.8f),
+                )
+            }
+        }
+    }
+}
+
 internal fun buildBarcodeBars(payload: String): FloatArray {
     val totalBars = 6 + payload.length * 6
     val bars = FloatArray(totalBars)

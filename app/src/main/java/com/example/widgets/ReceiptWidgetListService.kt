@@ -24,6 +24,7 @@ class ReceiptWidgetListService : RemoteViewsService() {
     companion object {
         const val EXTRA_NAME_COLOR = "extra_name_color"
         const val EXTRA_TIME_COLOR = "extra_time_color"
+        const val EXTRA_ALERT_COLOR = "extra_alert_color"
         const val EXTRA_FONT_VARIANT = "extra_font_variant"
         const val EXTRA_TEXT_SIZE_SP = "extra_text_size_sp"
         const val EXTRA_DURATION_FORMAT = "extra_duration_format"
@@ -42,12 +43,14 @@ private class ReceiptWidgetListFactory(
 
     private val nameColor = intent.getIntExtra(ReceiptWidgetListService.EXTRA_NAME_COLOR, 0xFF1E1B17.toInt())
     private val timeColor = intent.getIntExtra(ReceiptWidgetListService.EXTRA_TIME_COLOR, nameColor)
+    private val alertColor = intent.getIntExtra(ReceiptWidgetListService.EXTRA_ALERT_COLOR, 0xFFB92E24.toInt())
     private val fontVariant = intent.getIntExtra(ReceiptWidgetListService.EXTRA_FONT_VARIANT, ReceiptWidgetListService.FONT_MONO)
     private val textSizeSp = intent.getFloatExtra(ReceiptWidgetListService.EXTRA_TEXT_SIZE_SP, 11f)
     private val compactLabels = intent.getBooleanExtra(ReceiptWidgetListService.EXTRA_COMPACT_LABELS, false)
     private var durationFormat = DurationFormat.fromId(intent.getStringExtra(ReceiptWidgetListService.EXTRA_DURATION_FORMAT))
 
     private var items: List<AppUsageLineItem> = emptyList()
+    private var perAppLimits: Map<String, Int> = emptyMap()
 
     private val rowLayoutRes: Int = when (fontVariant) {
         ReceiptWidgetListService.FONT_SANS -> R.layout.widget_list_row_sans
@@ -66,16 +69,19 @@ private class ReceiptWidgetListFactory(
                 if (!usageRepo.hasUsageAccess()) {
                     null
                 } else {
-                    prefs.durationFormat to usageRepo.loadDailyReceipt(0, prefs).items
+                    Triple(prefs.durationFormat, prefs.perAppLimits, usageRepo.loadDailyReceipt(0, prefs).items)
                 }
             }
             if (loaded != null) {
                 durationFormat = loaded.first
-                items = loaded.second
+                perAppLimits = loaded.second
+                items = loaded.third
             } else {
+                perAppLimits = emptyMap()
                 items = emptyList()
             }
         } catch (_: Exception) {
+            perAppLimits = emptyMap()
             items = emptyList()
         } finally {
             Binder.restoreCallingIdentity(token)
@@ -92,18 +98,21 @@ private class ReceiptWidgetListFactory(
         val item = items.getOrNull(position) ?: return null
         val views = RemoteViews(context.packageName, rowLayoutRes)
         val locale = Locale.getDefault()
-        val label = if (compactLabels) {
+        val limitMins = perAppLimits[item.packageName]
+        val isOverLimit = limitMins != null && item.totalTimeMs > limitMins * 60_000L
+        val baseLabel = if (compactLabels) {
             item.appName
         } else {
             "${item.openCount}x ${item.appName.uppercase(locale)}"
         }
+        val label = if (isOverLimit) "! $baseLabel" else baseLabel
         views.setTextViewText(R.id.wrow_name, label)
         views.setTextViewText(
             R.id.wrow_time,
             ReceiptFormatters.formatDuration(item.totalTimeMs, durationFormat),
         )
-        views.setTextColor(R.id.wrow_name, nameColor)
-        views.setTextColor(R.id.wrow_time, timeColor)
+        views.setTextColor(R.id.wrow_name, if (isOverLimit) alertColor else nameColor)
+        views.setTextColor(R.id.wrow_time, if (isOverLimit) alertColor else timeColor)
         views.setTextViewTextSize(R.id.wrow_name, TypedValue.COMPLEX_UNIT_SP, textSizeSp)
         views.setTextViewTextSize(R.id.wrow_time, TypedValue.COMPLEX_UNIT_SP, textSizeSp)
         views.setOnClickFillInIntent(R.id.wrow_root, Intent())
