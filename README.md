@@ -24,6 +24,7 @@ All screen time data and history are processed and stored 100% locally on your d
 
 ## Version
 
+- **v1.0.6** — Moved the theme picker to Register, added the dedicated Streaks & Insights page (longest streak, highest/lowest screen time, average heavy usage hour and day), added 4 wallpaper-based Material You themes (Tonal, Expressive, Vibrant, Mono) for the app and widgets, and added Suggestions & Feedback.
 - **v1.0.5** — Added per-app daily limits with soft alert notifications and On-Budget Streaks with stamped badges on today's receipt and in the Ledger.
 - **v1.0.4** — Added scrollable app lists to all itemized widgets, 4 new 2×2 widgets (Glass, Material 3, Gaming, Retro), System/Light/Dark/Local Time theme modes across the app, shared receipts, and widgets, and R8 widget keep rules.
 - **v1.0.3** — Added 8 new resizable home screen widgets (Liquid Glass, Material 3, Gaming HUD, Cyberpunk, Terminal CRT, Newspaper, Blueprint, and Pastel Bento) across frosted card, telemetry HUD, and editorial layouts.

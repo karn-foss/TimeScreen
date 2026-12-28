@@ -21,6 +21,7 @@ import com.example.data.PreferencesRepository
 import com.example.data.ReceiptFormatters
 import com.example.data.ReceiptPreferences
 import com.example.data.ReceiptThemeStyle
+import com.example.data.StreakInsights
 import com.example.data.UsageHistoryRepository
 import com.example.data.UsageStatsRepository
 import com.example.data.WeekOverWeekComparison
@@ -49,6 +50,9 @@ data class MainUiState(
     val receipt: DailyReceipt? = null,
     val weekComparison: WeekOverWeekComparison? = null,
     val onBudgetStreak: OnBudgetStreak = OnBudgetStreak(),
+    val isStreakPageOpen: Boolean = false,
+    val streakInsights: StreakInsights? = null,
+    val isLoadingInsights: Boolean = false,
     val isLoadingReceipt: Boolean = false,
     val isRefreshing: Boolean = false,
     val isSharing: Boolean = false,
@@ -117,11 +121,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (filterChanged && _uiState.value.hasUsageAccess) {
                     loadReceipt(isManualRefresh = false)
                     loadLedger(syncFromSystem = true)
+                    if (_uiState.value.isStreakPageOpen) loadStreakInsights(syncFromSystem = false)
                 } else if (budgetChanged && _uiState.value.hasUsageAccess) {
                     if (_uiState.value.ledgerFilter == LedgerFilter.YEARLY && _uiState.value.ledgerDays.isNotEmpty()) {
                         recomputeMonthlySummaries()
                     }
                     refreshStreak()
+                    if (_uiState.value.isStreakPageOpen) loadStreakInsights(syncFromSystem = false)
                 }
             }
         }
@@ -145,10 +151,40 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectTab(tab: AppTab) {
-        _uiState.update { it.copy(selectedTab = tab) }
+        _uiState.update { it.copy(selectedTab = tab, isStreakPageOpen = false) }
         if (tab == AppTab.LEDGER && _uiState.value.hasUsageAccess && _uiState.value.ledgerDays.isEmpty()) {
             loadLedger(syncFromSystem = true)
         }
+    }
+
+    fun openStreakPage() {
+        _uiState.update { it.copy(isStreakPageOpen = true) }
+        loadStreakInsights(syncFromSystem = true)
+    }
+
+    fun closeStreakPage() {
+        _uiState.update { it.copy(isStreakPageOpen = false) }
+    }
+
+    fun openDayByMillis(dateMillis: Long) {
+        val todayMs = ReceiptFormatters.startOfDay(0).timeInMillis
+        val targetCal = Calendar.getInstance().apply {
+            timeInMillis = dateMillis
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val diffDays = kotlin.math.round((targetCal.timeInMillis - todayMs).toDouble() / 86_400_000.0).toInt()
+        val clamped = diffDays.coerceIn(-(UsageHistoryRepository.MAX_HISTORY_DAYS - 1), 0)
+        _uiState.update {
+            it.copy(
+                dayOffset = clamped,
+                selectedTab = AppTab.CHECK,
+                isStreakPageOpen = false,
+            )
+        }
+        loadReceipt(isManualRefresh = false)
     }
 
     fun stepDay(delta: Int) {
@@ -164,6 +200,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 dayOffset = clamped,
                 selectedTab = AppTab.CHECK,
+                isStreakPageOpen = false,
             )
         }
         loadReceipt(isManualRefresh = false)
@@ -454,14 +491,70 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun refreshStreak(todayTotalMsOverride: Long? = null) {
         viewModelScope.launch {
             val budgetMs = _uiState.value.preferences.dailyBudgetMinutes * 60_000L
-            val yearlyRecords = historyRepo.getSince(LedgerFilter.YEARLY.days)
-            val totalsByKey = yearlyRecords.associate { it.dateKey to it.totalTimeMs }
+            val allRecords = historyRepo.getAll()
+            val totalsByKey = allRecords.associate { it.dateKey to it.totalTimeMs }
             val streak = OnBudgetStreak.compute(
                 recordsByKey = totalsByKey,
                 todayTotalMs = todayTotalMsOverride ?: latestTodayTotalMs,
                 budgetMs = budgetMs,
             )
             _uiState.update { it.copy(onBudgetStreak = streak) }
+        }
+    }
+
+    fun loadStreakInsights(syncFromSystem: Boolean = false) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingInsights = true) }
+            val prefs = _uiState.value.preferences
+            val budgetMs = prefs.dailyBudgetMinutes * 60_000L
+            if (syncFromSystem && _uiState.value.hasUsageAccess) {
+                val freshBatch = usageRepo.loadLedger(days = 30, preferences = prefs)
+                historyRepo.saveBatchPreservingHistory(freshBatch)
+            }
+            val entities = historyRepo.getAll()
+            val summaries = entities.map { entity ->
+                LedgerDaySummary(
+                    dateKey = entity.dateKey,
+                    dateMillis = entity.dateMillis,
+                    checkNumber = entity.checkNumber,
+                    totalTimeMs = entity.totalTimeMs,
+                    itemCount = entity.itemCount,
+                    pickupCount = entity.pickupCount,
+                    topAppName = entity.topAppName,
+                )
+            }
+            val currentReceipt = _uiState.value.receipt
+            val todayKey = ReceiptFormatters.dateKey(ReceiptFormatters.startOfDay(0))
+            val todayFallback = if (currentReceipt != null && currentReceipt.dateKey == todayKey) {
+                LedgerDaySummary(
+                    dateKey = currentReceipt.dateKey,
+                    dateMillis = currentReceipt.dateMillis,
+                    checkNumber = currentReceipt.checkNumber,
+                    totalTimeMs = currentReceipt.totalTimeMs,
+                    itemCount = currentReceipt.items.size,
+                    pickupCount = currentReceipt.pickupCount,
+                    topAppName = currentReceipt.items.maxByOrNull { it.totalTimeMs }?.appName,
+                )
+            } else null
+            val hourlyProfile = if (_uiState.value.hasUsageAccess) {
+                usageRepo.loadHourlyAverageProfile(days = 10, preferences = prefs)
+            } else {
+                com.example.data.HourlyUsageProfile()
+            }
+            val insights = StreakInsights.compute(
+                allRecords = summaries,
+                todayTotalMs = latestTodayTotalMs,
+                todayFallback = todayFallback,
+                budgetMs = budgetMs,
+                hourlyProfile = hourlyProfile,
+            )
+            _uiState.update {
+                it.copy(
+                    onBudgetStreak = insights.streak,
+                    streakInsights = insights,
+                    isLoadingInsights = false,
+                )
+            }
         }
     }
 

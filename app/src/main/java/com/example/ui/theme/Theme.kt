@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
@@ -25,18 +26,21 @@ import com.example.data.AppThemeMode
 import com.example.data.ReceiptThemeStyle
 import kotlinx.coroutines.delay
 
-private fun colorSchemeFromPalette(p: ReceiptPalette) = if (p.isPaperDark) {
+private fun colorSchemeFromPalette(
+    p: ReceiptPalette,
+    useWallpaperAccentAsPrimary: Boolean,
+) = if (p.isPaperDark) {
     darkColorScheme(
-        primary = p.ink,
-        onPrimary = p.paper,
+        primary = if (useWallpaperAccentAsPrimary) p.sage else p.ink,
+        onPrimary = if (useWallpaperAccentAsPrimary) p.tabletopBottom else p.paper,
         primaryContainer = p.paperSubtle,
         onPrimaryContainer = p.ink,
         secondary = p.sage,
         onSecondary = p.tabletopBottom,
         secondaryContainer = p.paperSubtle,
         onSecondaryContainer = p.sage,
-        tertiary = p.crimson,
-        onTertiary = Color.White,
+        tertiary = if (useWallpaperAccentAsPrimary) p.amber else p.crimson,
+        onTertiary = if (useWallpaperAccentAsPrimary) p.tabletopBottom else Color.White,
         background = p.tabletopTop,
         onBackground = p.ink,
         surface = p.paper,
@@ -53,8 +57,8 @@ private fun colorSchemeFromPalette(p: ReceiptPalette) = if (p.isPaperDark) {
     )
 } else {
     lightColorScheme(
-        primary = p.ink,
-        onPrimary = p.paper,
+        primary = if (useWallpaperAccentAsPrimary) p.sage else p.ink,
+        onPrimary = if (useWallpaperAccentAsPrimary) Color.White else p.paper,
         primaryContainer = p.paperSubtle,
         onPrimaryContainer = p.ink,
         secondary = p.sage,
@@ -110,9 +114,14 @@ fun TimeCheckTheme(
         }
     }
 
+    val context = LocalContext.current
     val isDark = AppThemeMode.resolveIsDark(appThemeMode, systemDark, nowMillis)
-    val receiptPalette = paletteForStyle(receiptThemeStyle, isDark)
-    val colorScheme = colorSchemeFromPalette(receiptPalette)
+    val receiptPalette = remember(context, receiptThemeStyle, isDark) {
+        DynamicPaletteEngine.resolveReceiptPalette(context, receiptThemeStyle, isDark)
+    }
+    val colorScheme = remember(receiptPalette, receiptThemeStyle) {
+        colorSchemeFromPalette(receiptPalette, receiptThemeStyle.isMaterialYou)
+    }
 
     val view = LocalView.current
     if (!view.isInEditMode) {

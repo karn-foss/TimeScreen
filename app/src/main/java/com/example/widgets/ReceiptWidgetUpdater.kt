@@ -6,8 +6,10 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.util.TypedValue
 import android.view.View
@@ -26,7 +28,7 @@ import com.example.data.UsageStatsRepository
 import com.example.data.WeekOverWeekComparison
 import com.example.data.db.TimeCheckDatabase
 import com.example.notifications.AppLimitNotifier
-import com.example.ui.theme.paletteForStyle
+import com.example.ui.theme.DynamicPaletteEngine
 import java.util.Locale
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
@@ -262,7 +264,7 @@ object ReceiptWidgetUpdater {
         val receipt = snapshot.receipt
         val comparison = snapshot.comparison
         val views = RemoteViews(context.packageName, R.layout.widget_compact_receipt)
-        val palette = paletteForStyle(prefs.receiptThemeStyle, snapshot.isDark)
+        val palette = DynamicPaletteEngine.resolveReceiptPalette(context, prefs.receiptThemeStyle, snapshot.isDark)
 
         val minW = options.dp(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 200)
         val minH = options.dp(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 72)
@@ -361,7 +363,7 @@ object ReceiptWidgetUpdater {
         val receipt = snapshot.receipt
         val comparison = snapshot.comparison
         val views = RemoteViews(context.packageName, R.layout.widget_receipt_bill)
-        val palette = paletteForStyle(prefs.receiptThemeStyle, snapshot.isDark)
+        val palette = DynamicPaletteEngine.resolveReceiptPalette(context, prefs.receiptThemeStyle, snapshot.isDark)
 
         val minW = options.dp(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 240)
         val minH = options.dp(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 180)
@@ -595,11 +597,25 @@ object ReceiptWidgetUpdater {
         options: Bundle?,
     ): RemoteViews {
         val spec = look.spec
-        val p = spec.palette(snapshot.isDark)
+        val baseP = spec.palette(snapshot.isDark)
         val prefs = snapshot.prefs
         val receipt = snapshot.receipt
         val comparison = snapshot.comparison
         val views = RemoteViews(context.packageName, spec.variant.layoutRes)
+
+        val useDynamicM3 = look == StyledWidgetLook.M3 ||
+            (prefs.receiptThemeStyle.isMaterialYou && (look == StyledWidgetLook.GLASS || look == StyledWidgetLook.PASTEL))
+        val dynamic = if (useDynamicM3) {
+            DynamicPaletteEngine.resolveM3WidgetColors(context, prefs.receiptThemeStyle, snapshot.isDark)
+        } else null
+
+        val ink = dynamic?.ink ?: baseP.ink
+        val muted = dynamic?.muted ?: baseP.muted
+        val accent = dynamic?.accent ?: baseP.accent
+        val alert = dynamic?.alert ?: baseP.alert
+        val badgeText = dynamic?.badgeText ?: baseP.badgeText
+        val divider = dynamic?.divider ?: baseP.divider
+        val iconTint = dynamic?.ink ?: baseP.iconTint
 
         val minW = options.dp(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 240)
         val minH = options.dp(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 160)
@@ -618,33 +634,37 @@ object ReceiptWidgetUpdater {
             else -> 22f
         }
 
-        views.setInt(R.id.ws_root, "setBackgroundResource", p.bgRes)
-        views.setInt(R.id.ws_badge, "setBackgroundResource", p.badgeBgRes)
-        views.setInt(R.id.ws_divider, "setBackgroundColor", p.divider)
-        if (spec.variant == StyledLayoutVariant.EDITORIAL) {
-            views.setInt(R.id.ws_divider_2, "setBackgroundColor", p.divider)
+        views.setInt(R.id.ws_root, "setBackgroundResource", baseP.bgRes)
+        views.setInt(R.id.ws_badge, "setBackgroundResource", baseP.badgeBgRes)
+        if (dynamic != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            views.setColorStateList(R.id.ws_root, "setBackgroundTintList", ColorStateList.valueOf(dynamic.bg))
+            views.setColorStateList(R.id.ws_badge, "setBackgroundTintList", ColorStateList.valueOf(dynamic.badgeBg))
         }
-        views.setInt(R.id.ws_refresh, "setColorFilter", p.iconTint)
+        views.setInt(R.id.ws_divider, "setBackgroundColor", divider)
+        if (spec.variant == StyledLayoutVariant.EDITORIAL) {
+            views.setInt(R.id.ws_divider_2, "setBackgroundColor", divider)
+        }
+        views.setInt(R.id.ws_refresh, "setColorFilter", iconTint)
 
         views.setTextViewText(R.id.ws_header, spec.headerLabel)
-        views.setTextColor(R.id.ws_header, p.ink)
-        views.setTextColor(R.id.ws_meta, p.muted)
-        views.setTextColor(R.id.ws_badge, p.badgeText)
-        views.setTextColor(R.id.ws_empty, p.muted)
-        views.setTextColor(R.id.ws_footer, p.muted)
+        views.setTextColor(R.id.ws_header, ink)
+        views.setTextColor(R.id.ws_meta, muted)
+        views.setTextColor(R.id.ws_badge, badgeText)
+        views.setTextColor(R.id.ws_empty, muted)
+        views.setTextColor(R.id.ws_footer, muted)
         views.setTextViewTextSize(R.id.ws_total, TypedValue.COMPLEX_UNIT_SP, totalTextSize)
 
         views.setViewVisibility(R.id.ws_badge, if (minW < 175) View.GONE else View.VISIBLE)
         views.setViewVisibility(R.id.ws_delta, if (minW < 175 || minH < 100) View.GONE else View.VISIBLE)
         views.setViewVisibility(R.id.ws_footer, if (minH < 130) View.GONE else View.VISIBLE)
 
-        val timeColor = if (spec.variant == StyledLayoutVariant.HUD) p.accent else p.ink
+        val timeColor = if (spec.variant == StyledLayoutVariant.HUD) accent else ink
 
         val emptyText = if (!snapshot.hasAccess || receipt == null) {
             views.setTextViewText(R.id.ws_meta, "ACCESS REQUIRED")
             views.setTextViewText(R.id.ws_badge, "LOCKED")
             views.setTextViewText(R.id.ws_total, "—")
-            views.setTextColor(R.id.ws_total, p.ink)
+            views.setTextColor(R.id.ws_total, ink)
             views.setTextViewText(R.id.ws_delta, "")
             views.setTextViewText(R.id.ws_footer, "TAP TO GRANT USAGE ACCESS")
             "TAP TO GRANT ACCESS"
@@ -672,7 +692,7 @@ object ReceiptWidgetUpdater {
                 R.id.ws_total,
                 ReceiptFormatters.formatDuration(receipt.totalTimeMs, prefs.durationFormat, false),
             )
-            views.setTextColor(R.id.ws_total, if (isOver) p.alert else p.ink)
+            views.setTextColor(R.id.ws_total, if (isOver) alert else ink)
 
             val pct = comparison?.percentDiff
             if (comparison?.hasBaseline == true && pct != null) {
@@ -687,14 +707,14 @@ object ReceiptWidgetUpdater {
                 views.setTextColor(
                     R.id.ws_delta,
                     when {
-                        pct > 0 -> p.alert
-                        pct < 0 -> p.accent
-                        else -> p.muted
+                        pct > 0 -> alert
+                        pct < 0 -> accent
+                        else -> muted
                     },
                 )
             } else {
                 views.setTextViewText(R.id.ws_delta, "${receipt.items.size} apps")
-                views.setTextColor(R.id.ws_delta, p.muted)
+                views.setTextColor(R.id.ws_delta, muted)
             }
 
             val capLabel = ReceiptFormatters.formatDuration(prefs.dailyBudgetMinutes * 60_000L, prefs.durationFormat, false)
@@ -716,9 +736,9 @@ object ReceiptWidgetUpdater {
             appWidgetId = appWidgetId,
             listViewId = R.id.ws_list,
             emptyViewId = R.id.ws_empty,
-            nameColor = p.ink,
+            nameColor = ink,
             timeColor = timeColor,
-            alertColor = p.alert,
+            alertColor = alert,
             fontVariant = spec.variant.fontVariant,
             textSizeSp = rowTextSize,
             durationFormat = prefs.durationFormat,
@@ -754,17 +774,23 @@ object ReceiptWidgetUpdater {
         val badgeText: Int
         val iconTint: Int
 
+        val useDynamicSq = look == SquareWidgetLook.M3 ||
+            (prefs.receiptThemeStyle.isMaterialYou && look == SquareWidgetLook.GLASS)
+        val dynamic = if (useDynamicSq) {
+            DynamicPaletteEngine.resolveM3WidgetColors(context, prefs.receiptThemeStyle, isDark)
+        } else null
+
         val base = look.baseLook
         if (base != null) {
             val p = base.spec.palette(isDark)
             bgRes = p.bgRes
             badgeBgRes = p.badgeBgRes
-            ink = p.ink
-            muted = p.muted
-            accent = p.accent
-            alert = p.alert
-            badgeText = p.badgeText
-            iconTint = p.iconTint
+            ink = dynamic?.ink ?: p.ink
+            muted = dynamic?.muted ?: p.muted
+            accent = dynamic?.accent ?: p.accent
+            alert = dynamic?.alert ?: p.alert
+            badgeText = dynamic?.badgeText ?: p.badgeText
+            iconTint = dynamic?.ink ?: p.iconTint
         } else {
             bgRes = if (isDark) R.drawable.bg_widget_retro_outer_dark else R.drawable.bg_widget_retro_outer
             badgeBgRes = if (isDark) R.drawable.bg_widget_retro_banner_dark else R.drawable.bg_widget_retro_banner
@@ -781,6 +807,10 @@ object ReceiptWidgetUpdater {
 
         views.setInt(R.id.ws2_root, "setBackgroundResource", bgRes)
         views.setInt(R.id.ws2_badge, "setBackgroundResource", badgeBgRes)
+        if (dynamic != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            views.setColorStateList(R.id.ws2_root, "setBackgroundTintList", ColorStateList.valueOf(dynamic.bg))
+            views.setColorStateList(R.id.ws2_badge, "setBackgroundTintList", ColorStateList.valueOf(dynamic.badgeBg))
+        }
         views.setInt(R.id.ws2_refresh, "setColorFilter", iconTint)
         views.setTextViewText(R.id.ws2_header, look.headerLabel)
         views.setTextColor(R.id.ws2_header, ink)
@@ -795,6 +825,11 @@ object ReceiptWidgetUpdater {
             if (progId == look.progressViewId) {
                 views.setViewVisibility(progId, View.VISIBLE)
                 views.setProgressBar(progId, 100, progressPct, false)
+                if (dynamic != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val barColor = if (receipt != null && receipt.totalTimeMs > capMs) alert else accent
+                    views.setColorStateList(progId, "setProgressTintList", ColorStateList.valueOf(barColor))
+                    views.setColorStateList(progId, "setProgressBackgroundTintList", ColorStateList.valueOf(dynamic.progressTrack))
+                }
             } else {
                 views.setViewVisibility(progId, View.GONE)
             }

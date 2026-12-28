@@ -1,7 +1,10 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -24,22 +27,29 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Feedback
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -62,6 +72,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.example.BuildConfig
 import com.example.R
 import com.example.data.AppThemeMode
 import com.example.data.DurationFormat
@@ -106,6 +117,8 @@ fun RegisterScreen(
     var showTitleDialog by remember { mutableStateOf(false) }
     var showHiddenSheet by remember { mutableStateOf(false) }
     var showLimitsSheet by remember { mutableStateOf(false) }
+    var showThemeSheet by remember { mutableStateOf(false) }
+    var showFeedbackSheet by remember { mutableStateOf(false) }
 
     val hasNotifPermission = {
         Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
@@ -152,21 +165,35 @@ fun RegisterScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                Column(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 560.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text(
-                        text = stringResource(R.string.register_title),
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = palette.ink,
-                    )
-                    Text(
-                        text = stringResource(R.string.register_subtitle),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = palette.inkMuted,
-                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.register_title),
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = palette.ink,
+                        )
+                        Text(
+                            text = stringResource(R.string.register_subtitle),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = palette.inkMuted,
+                        )
+                    }
+                    IconButton(
+                        onClick = { showThemeSheet = true },
+                        modifier = Modifier.testTag("open_theme_picker_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Palette,
+                            contentDescription = stringResource(R.string.action_choose_theme),
+                            tint = palette.ink,
+                        )
+                    }
                 }
             }
 
@@ -665,6 +692,55 @@ fun RegisterScreen(
                 }
             }
 
+            // Support & Feedback Section
+            item {
+                SettingsCard(
+                    title = stringResource(R.string.setting_section_feedback),
+                    modifier = Modifier.widthIn(max = 560.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .clickable { showFeedbackSheet = true }
+                            .padding(vertical = 8.dp)
+                            .testTag("feedback_row"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Feedback,
+                            contentDescription = null,
+                            tint = palette.sage,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.setting_feedback_title),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = palette.ink,
+                            )
+                            Text(
+                                text = stringResource(R.string.setting_feedback_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.inkMuted,
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Outlined.ChevronRight,
+                            contentDescription = null,
+                            tint = palette.inkFaint,
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(R.string.setting_version_label, BuildConfig.VERSION_NAME),
+                        style = ReceiptTextStyles.FooterFinePrint,
+                        color = palette.inkFaint,
+                    )
+                }
+            }
+
             item { Spacer(modifier = Modifier.height(14.dp)) }
         }
     }
@@ -851,7 +927,140 @@ fun RegisterScreen(
             }
         }
     }
+
+    if (showThemeSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showThemeSheet = false },
+            containerColor = palette.paper,
+            contentColor = palette.ink,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 24.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.sheet_themes_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = palette.ink,
+                )
+                Spacer(modifier = Modifier.height(14.dp))
+                ReceiptThemeGrid(
+                    selectedStyle = preferences.receiptThemeStyle,
+                    onSelectStyle = { style ->
+                        onReceiptThemeChange(style)
+                        showThemeSheet = false
+                    },
+                )
+            }
+        }
+    }
+
+    if (showFeedbackSheet) {
+        val topics = listOf(
+            stringResource(R.string.feedback_topic_suggestion),
+            stringResource(R.string.feedback_topic_bug),
+            stringResource(R.string.feedback_topic_feature),
+        )
+        var selectedTopic by remember { mutableStateOf(topics.first()) }
+        var feedbackText by remember { mutableStateOf("") }
+
+        ModalBottomSheet(
+            onDismissRequest = { showFeedbackSheet = false },
+            containerColor = palette.paper,
+            contentColor = palette.ink,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .padding(horizontal = 22.dp)
+                    .padding(bottom = 24.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.feedback_sheet_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = palette.ink,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.feedback_sheet_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.inkMuted,
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(topics) { topic ->
+                        FilterChip(
+                            selected = selectedTopic == topic,
+                            onClick = { selectedTopic = topic },
+                            label = { Text(topic) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = palette.ink,
+                                selectedLabelColor = palette.paper,
+                            ),
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = feedbackText,
+                    onValueChange = { if (it.length <= 1500) feedbackText = it },
+                    placeholder = { Text(stringResource(R.string.feedback_message_hint)) },
+                    minLines = 4,
+                    maxLines = 8,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("feedback_message_input"),
+                )
+                Spacer(modifier = Modifier.height(14.dp))
+                Button(
+                    onClick = {
+                        val subject = "TimeCheck [$selectedTopic] · v${BuildConfig.VERSION_NAME}"
+                        val body = buildString {
+                            val trimmed = feedbackText.trim()
+                            if (trimmed.isNotEmpty()) {
+                                append(trimmed)
+                                append("\n\n")
+                            }
+                            append("—\n")
+                            append("App: TimeCheck v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})\n")
+                            append("Device: ${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}")
+                        }
+                        val mailto = "mailto:$FEEDBACK_RECIPIENT" +
+                            "?subject=${Uri.encode(subject)}" +
+                            "&body=${Uri.encode(body)}"
+                        val intent = Intent(Intent.ACTION_SENDTO, Uri.parse(mailto)).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        try {
+                            context.startActivity(intent)
+                            showFeedbackSheet = false
+                        } catch (_: ActivityNotFoundException) {
+                            onNotifyMessage(context.getString(R.string.feedback_no_mail_app))
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.ink,
+                        contentColor = palette.paper,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("send_feedback_button"),
+                ) {
+                    Text(stringResource(R.string.feedback_send_button))
+                }
+            }
+        }
+    }
 }
+
+private const val FEEDBACK_RECIPIENT = "pwnj9gx6u@mozmail.com"
 
 @Composable
 private fun SettingsCard(

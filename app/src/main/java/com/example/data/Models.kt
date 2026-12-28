@@ -24,12 +24,22 @@ enum class DurationFormat(val id: String) {
 }
 
 enum class ReceiptThemeStyle(val id: String) {
+    YOU_TONAL("you_tonal"),
+    YOU_EXPRESSIVE("you_expressive"),
+    YOU_VIBRANT("you_vibrant"),
+    YOU_MONOCHROME("you_monochrome"),
     CLASSIC("classic"),
     ESPRESSO("espresso"),
     SAKURA("sakura"),
     MATCHA("matcha"),
     BLUEPRINT("blueprint"),
     GOLDEN("golden");
+
+    val isMaterialYou: Boolean
+        get() = this == YOU_TONAL ||
+            this == YOU_EXPRESSIVE ||
+            this == YOU_VIBRANT ||
+            this == YOU_MONOCHROME
 
     companion object {
         fun fromId(id: String?): ReceiptThemeStyle = when (id) {
@@ -261,6 +271,181 @@ data class OnBudgetStreak(
     }
 }
 
+@Immutable
+data class HourlyUsageProfile(
+    val avgMsByHour: List<Long> = List(24) { 0L },
+    val sampledDays: Int = 0,
+    val peakHour: Int? = null,
+    val peakAvgMs: Long = 0L,
+) {
+    val hasData: Boolean get() = sampledDays > 0 && peakHour != null && peakAvgMs > 0L
+}
+
+@Immutable
+data class WeekdayUsageStat(
+    val dayOfWeek: Int,
+    val shortLabel: String,
+    val fullLabel: String,
+    val avgMs: Long,
+    val activeDayCount: Int,
+)
+
+@Immutable
+data class StreakInsights(
+    val streak: OnBudgetStreak = OnBudgetStreak(),
+    val longestStreakStartMillis: Long? = null,
+    val longestStreakEndMillis: Long? = null,
+    val highestDay: LedgerDaySummary? = null,
+    val lowestDay: LedgerDaySummary? = null,
+    val overallAvgMs: Long = 0L,
+    val totalActiveDays: Int = 0,
+    val onBudgetDays: Int = 0,
+    val weekdayStats: List<WeekdayUsageStat> = emptyList(),
+    val heaviestWeekday: WeekdayUsageStat? = null,
+    val hourlyProfile: HourlyUsageProfile = HourlyUsageProfile(),
+) {
+    companion object {
+        private val WEEKDAY_ORDER = listOf(
+            Calendar.MONDAY,
+            Calendar.TUESDAY,
+            Calendar.WEDNESDAY,
+            Calendar.THURSDAY,
+            Calendar.FRIDAY,
+            Calendar.SATURDAY,
+            Calendar.SUNDAY,
+        )
+
+        fun compute(
+            allRecords: List<LedgerDaySummary>,
+            todayTotalMs: Long?,
+            todayFallback: LedgerDaySummary?,
+            budgetMs: Long,
+            hourlyProfile: HourlyUsageProfile = HourlyUsageProfile(),
+        ): StreakInsights {
+            val todayCal = ReceiptFormatters.startOfDay(0)
+            val todayKey = ReceiptFormatters.dateKey(todayCal)
+            val byKey = LinkedHashMap<String, LedgerDaySummary>(allRecords.size + 1)
+            for (rec in allRecords) {
+                byKey[rec.dateKey] = rec
+            }
+            if (todayTotalMs != null) {
+                val existing = byKey[todayKey]
+                val mergedToday = when {
+                    todayFallback != null && todayFallback.dateKey == todayKey -> todayFallback.copy(totalTimeMs = todayTotalMs)
+                    existing != null -> existing.copy(totalTimeMs = todayTotalMs)
+                    else -> LedgerDaySummary(
+                        dateKey = todayKey,
+                        dateMillis = todayCal.timeInMillis,
+                        checkNumber = ReceiptFormatters.checkNumber(todayCal),
+                        totalTimeMs = todayTotalMs,
+                        itemCount = 0,
+                        pickupCount = 0,
+                        topAppName = null,
+                    )
+                }
+                byKey[todayKey] = mergedToday
+            }
+
+            val totalsByKey = byKey.mapValues { it.value.totalTimeMs }
+            val effectiveTodayMs = todayTotalMs ?: totalsByKey[todayKey] ?: 0L
+
+            // Build chronological scan range from oldest stored record (or today) up to today
+            val activeRecords = byKey.values.filter { it.totalTimeMs > 0L }.sortedBy { it.dateKey }
+            val earliestCal = if (activeRecords.isNotEmpty()) {
+                Calendar.getInstance().apply {
+                    timeInMillis = activeRecords.first().dateMillis
+                    set(Calendar.HOUR_OF_DAY, 0)
+                    set(Calendar.MINUTE, 0)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }
+            } else {
+                todayCal.clone() as Calendar
+            }
+            val spanDays = (((todayCal.timeInMillis - earliestCal.timeInMillis) / 86_400_000L).toInt() + 1)
+                .coerceIn(1, 3650)
+
+            var best = 0
+            var bestStartMs: Long? = null
+            var bestEndMs: Long? = null
+            var run = 0
+            var runStartMs: Long? = null
+            val cursor = earliestCal.clone() as Calendar
+            for (i in 0 until spanDays) {
+                val key = ReceiptFormatters.dateKey(cursor)
+                val isToday = key == todayKey
+                val ms = if (isToday) effectiveTodayMs else (totalsByKey[key] ?: 0L)
+                if (budgetMs > 0L && ms in 1L..budgetMs) {
+                    if (run == 0) runStartMs = cursor.timeInMillis
+                    run++
+                    if (run >= best) {
+                        best = run
+                        bestStartMs = runStartMs
+                        bestEndMs = cursor.timeInMillis
+                    }
+                } else {
+                    run = 0
+                    runStartMs = null
+                }
+                cursor.add(Calendar.DAY_OF_YEAR, 1)
+            }
+
+            val streakBase = OnBudgetStreak.compute(
+                recordsByKey = totalsByKey,
+                todayTotalMs = effectiveTodayMs,
+                budgetMs = budgetMs,
+                maxLookbackDays = spanDays.coerceAtLeast(LedgerFilter.YEARLY.days),
+            ).let { it.copy(bestDays = maxOf(it.bestDays, best)) }
+
+            val highest = activeRecords.maxByOrNull { it.totalTimeMs }
+            val lowest = activeRecords.minByOrNull { it.totalTimeMs }
+            val totalMs = activeRecords.sumOf { it.totalTimeMs }
+            val avgMs = if (activeRecords.isNotEmpty()) totalMs / activeRecords.size else 0L
+            val onBudgetCount = if (budgetMs > 0L) {
+                activeRecords.count { it.totalTimeMs <= budgetMs }
+            } else 0
+
+            val totalsByDow = LongArray(8)
+            val countsByDow = IntArray(8)
+            val dowCal = Calendar.getInstance()
+            for (rec in activeRecords) {
+                dowCal.timeInMillis = rec.dateMillis
+                val dow = dowCal.get(Calendar.DAY_OF_WEEK)
+                if (dow in 1..7) {
+                    totalsByDow[dow] += rec.totalTimeMs
+                    countsByDow[dow]++
+                }
+            }
+            val weekdayStats = WEEKDAY_ORDER.map { dow ->
+                val cnt = countsByDow[dow]
+                val avg = if (cnt > 0) totalsByDow[dow] / cnt else 0L
+                WeekdayUsageStat(
+                    dayOfWeek = dow,
+                    shortLabel = ReceiptFormatters.weekdayShort(dow),
+                    fullLabel = ReceiptFormatters.weekdayFull(dow),
+                    avgMs = avg,
+                    activeDayCount = cnt,
+                )
+            }
+            val heaviestWeekday = weekdayStats.filter { it.activeDayCount > 0 }.maxByOrNull { it.avgMs }
+
+            return StreakInsights(
+                streak = streakBase,
+                longestStreakStartMillis = if (best > 0) bestStartMs else null,
+                longestStreakEndMillis = if (best > 0) bestEndMs else null,
+                highestDay = highest,
+                lowestDay = lowest,
+                overallAvgMs = avgMs,
+                totalActiveDays = activeRecords.size,
+                onBudgetDays = onBudgetCount,
+                weekdayStats = weekdayStats,
+                heaviestWeekday = heaviestWeekday,
+                hourlyProfile = hourlyProfile,
+            )
+        }
+    }
+}
+
 enum class AppTab {
     CHECK,
     LEDGER,
@@ -324,6 +509,35 @@ object ReceiptFormatters {
     fun sessionTimeRange(startMs: Long, endMs: Long): String {
         val fmt = formatter("h:mm a", Locale.getDefault())
         return "${fmt.format(startMs)} – ${fmt.format(endMs)}"
+    }
+
+    fun shortMonthDay(millis: Long): String =
+        formatter("MMM d", Locale.getDefault()).format(millis)
+
+    fun weekdayShort(dayOfWeek: Int): String {
+        val cal = Calendar.getInstance().apply { set(Calendar.DAY_OF_WEEK, dayOfWeek) }
+        return formatter("EEE", Locale.getDefault()).format(cal.time).uppercase(Locale.getDefault()).take(3)
+    }
+
+    fun weekdayFull(dayOfWeek: Int): String {
+        val cal = Calendar.getInstance().apply { set(Calendar.DAY_OF_WEEK, dayOfWeek) }
+        return formatter("EEEE", Locale.getDefault()).format(cal.time)
+    }
+
+    fun hourWindowLabel(hourOfDay: Int): String {
+        val start = hourOfDay.coerceIn(0, 23)
+        val end = (start + 1) % 24
+        return "${hourShortLabel(start)} – ${hourShortLabel(end)}"
+    }
+
+    fun hourShortLabel(hourOfDay: Int): String {
+        val h = ((hourOfDay % 24) + 24) % 24
+        return when {
+            h == 0 -> "12 AM"
+            h < 12 -> "$h AM"
+            h == 12 -> "12 PM"
+            else -> "${h - 12} PM"
+        }
     }
 
     fun formatDuration(

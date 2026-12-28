@@ -29,6 +29,9 @@ class UsageHistoryRepository(private val dao: DailyUsageDao) {
             dao.getSince(minKey)
         }
 
+    suspend fun getAll(): List<DailyUsageRecordEntity> =
+        withContext(Dispatchers.IO) { dao.getAll() }
+
     /**
      * Upserts a daily record while guarding against overwriting a previously recorded
      * non-zero day with an empty zero (e.g., once UsageStatsManager purges older data).

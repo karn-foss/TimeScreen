@@ -24,15 +24,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.ReceiptThemeStyle
+import com.example.ui.theme.DynamicPaletteEngine
 import com.example.ui.theme.LocalReceiptPalette
 import com.example.ui.theme.ReceiptTextStyles
-import com.example.ui.theme.paletteForStyle
 
 @Composable
 fun ReceiptThemeGrid(
@@ -40,27 +41,59 @@ fun ReceiptThemeGrid(
     onSelectStyle: (ReceiptThemeStyle) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val rows = ReceiptThemeStyle.entries.chunked(2)
+    val palette = LocalReceiptPalette.current
+    val youStyles = ReceiptThemeStyle.entries.filter { it.isMaterialYou }
+    val classicStyles = ReceiptThemeStyle.entries.filter { !it.isMaterialYou }
+
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        rows.forEach { rowItems ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                rowItems.forEach { style ->
-                    ReceiptThemeSwatchCard(
-                        style = style,
-                        isSelected = style == selectedStyle,
-                        onClick = { onSelectStyle(style) },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                if (rowItems.size == 1) {
-                    Spacer(modifier = Modifier.weight(1f))
-                }
+        Text(
+            text = stringResource(R.string.theme_group_material_you),
+            style = ReceiptTextStyles.FooterFinePrint,
+            color = palette.amber,
+        )
+        ThemeSwatchRows(
+            styles = youStyles,
+            selectedStyle = selectedStyle,
+            onSelectStyle = onSelectStyle,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = stringResource(R.string.theme_group_classic),
+            style = ReceiptTextStyles.FooterFinePrint,
+            color = palette.inkMuted,
+        )
+        ThemeSwatchRows(
+            styles = classicStyles,
+            selectedStyle = selectedStyle,
+            onSelectStyle = onSelectStyle,
+        )
+    }
+}
+
+@Composable
+private fun ThemeSwatchRows(
+    styles: List<ReceiptThemeStyle>,
+    selectedStyle: ReceiptThemeStyle,
+    onSelectStyle: (ReceiptThemeStyle) -> Unit,
+) {
+    styles.chunked(2).forEach { rowItems ->
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            rowItems.forEach { style ->
+                ReceiptThemeSwatchCard(
+                    style = style,
+                    isSelected = style == selectedStyle,
+                    onClick = { onSelectStyle(style) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            if (rowItems.size == 1) {
+                Spacer(modifier = Modifier.weight(1f))
             }
         }
     }
@@ -73,8 +106,13 @@ private fun ReceiptThemeSwatchCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val activePalette = LocalReceiptPalette.current
-    val previewPalette = paletteForStyle(style)
+    val previewPalette = DynamicPaletteEngine.resolveReceiptPalette(
+        context = context,
+        style = style,
+        isDark = if (style.isMaterialYou) activePalette.isPaperDark else style == ReceiptThemeStyle.ESPRESSO || style == ReceiptThemeStyle.BLUEPRINT,
+    )
     val (titleRes, subRes) = themeLabels(style)
     val cardShape = RoundedCornerShape(12.dp)
 
@@ -169,6 +207,10 @@ private fun ReceiptThemeSwatchCard(
 }
 
 private fun themeLabels(style: ReceiptThemeStyle): Pair<Int, Int> = when (style) {
+    ReceiptThemeStyle.YOU_TONAL -> R.string.theme_you_tonal to R.string.theme_you_tonal_sub
+    ReceiptThemeStyle.YOU_EXPRESSIVE -> R.string.theme_you_expressive to R.string.theme_you_expressive_sub
+    ReceiptThemeStyle.YOU_VIBRANT -> R.string.theme_you_vibrant to R.string.theme_you_vibrant_sub
+    ReceiptThemeStyle.YOU_MONOCHROME -> R.string.theme_you_mono to R.string.theme_you_mono_sub
     ReceiptThemeStyle.CLASSIC -> R.string.theme_classic to R.string.theme_classic_sub
     ReceiptThemeStyle.ESPRESSO -> R.string.theme_espresso to R.string.theme_espresso_sub
     ReceiptThemeStyle.SAKURA -> R.string.theme_sakura to R.string.theme_sakura_sub

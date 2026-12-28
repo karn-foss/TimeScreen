@@ -23,7 +23,7 @@ import com.example.data.WeekOverWeekComparison
 import com.example.ui.components.buildBarcodeBars
 import android.content.res.Configuration
 import com.example.data.AppThemeMode
-import com.example.ui.theme.paletteForStyle
+import com.example.ui.theme.DynamicPaletteEngine
 import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
@@ -128,7 +128,7 @@ object ReceiptImageRenderer {
         val systemDark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
         val isDark = AppThemeMode.resolveIsDark(preferences.appThemeMode, systemDark)
-        val palette = paletteForStyle(preferences.receiptThemeStyle, isDark)
+        val palette = DynamicPaletteEngine.resolveReceiptPalette(context, preferences.receiptThemeStyle, isDark)
         val tableColor = palette.tabletopBottom.toArgb()
         val paperColor = palette.paper.toArgb()
         val inkColor = palette.ink.toArgb()

@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.Process
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import java.util.Calendar
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
@@ -246,6 +247,77 @@ class UsageStatsRepository(private val context: Context) {
             buildExcludedSet(preferences),
             getLaunchablePackages(),
             HashMap(),
+        )
+    }
+
+    /**
+     * Averages real foreground screen time across each hour of day (0..23) over the recent
+     * UsageEvents retention window (typically up to ~10 days on Android).
+     */
+    suspend fun loadHourlyAverageProfile(
+        days: Int = 10,
+        preferences: ReceiptPreferences,
+    ): HourlyUsageProfile = withContext(Dispatchers.IO) {
+        if (!hasUsageAccess() || usageStatsManager == null) return@withContext HourlyUsageProfile()
+        val excluded = buildExcludedSet(preferences)
+        val launchable = getLaunchablePackages()
+        val visibilityCache = HashMap<String, Boolean>()
+        val totalsByHour = LongArray(24)
+        var sampledDays = 0
+        val hourCal = Calendar.getInstance()
+
+        for (offset in -(days - 1)..0) {
+            val startCal = ReceiptFormatters.startOfDay(offset)
+            val startMs = startCal.timeInMillis
+            val endMs = ReceiptFormatters.endOfDay(startCal)
+            if (endMs <= startMs) continue
+
+            val eventResult = queryForegroundSessions(startMs, endMs, excluded)
+            var dayTotalMs = 0L
+            for ((pkg, sessions) in eventResult.sessionsByPackage) {
+                if (pkg in excluded || !isVisibleApp(pkg, launchable, visibilityCache)) continue
+                for (session in mergeSessions(sessions)) {
+                    var segStart = session.startTimeMs
+                    val segEnd = session.endTimeMs
+                    while (segStart < segEnd) {
+                        hourCal.timeInMillis = segStart
+                        val hour = hourCal.get(Calendar.HOUR_OF_DAY).coerceIn(0, 23)
+                        hourCal.set(Calendar.MINUTE, 0)
+                        hourCal.set(Calendar.SECOND, 0)
+                        hourCal.set(Calendar.MILLISECOND, 0)
+                        hourCal.add(Calendar.HOUR_OF_DAY, 1)
+                        val nextHourMs = hourCal.timeInMillis
+                        val sliceEnd = minOf(segEnd, nextHourMs)
+                        val sliceMs = (sliceEnd - segStart).coerceAtLeast(0L)
+                        if (sliceMs > 0L) {
+                            totalsByHour[hour] += sliceMs
+                            dayTotalMs += sliceMs
+                        }
+                        segStart = sliceEnd
+                    }
+                }
+            }
+            if (dayTotalMs >= 60_000L) {
+                sampledDays++
+            }
+        }
+
+        if (sampledDays == 0) return@withContext HourlyUsageProfile()
+
+        val avgList = List(24) { h -> totalsByHour[h] / sampledDays }
+        var peakIdx = 0
+        var peakVal = 0L
+        for (h in 0 until 24) {
+            if (avgList[h] > peakVal) {
+                peakVal = avgList[h]
+                peakIdx = h
+            }
+        }
+        HourlyUsageProfile(
+            avgMsByHour = avgList,
+            sampledDays = sampledDays,
+            peakHour = if (peakVal > 0L) peakIdx else null,
+            peakAvgMs = peakVal,
         )
     }
 

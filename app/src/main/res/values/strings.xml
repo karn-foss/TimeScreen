@@ -113,6 +113,31 @@
     <string name="streak_card_reset">Today crossed your %1$s cap — fresh start tomorrow</string>
     <string name="streak_card_empty">Stay under %1$s today to stamp Day 1</string>
     <string name="streak_best_pill">BEST: %1$dD</string>
+    <string name="action_open_streaks">View streaks and usage insights</string>
+    <string name="action_back">Back</string>
+    <string name="streak_page_title">Streaks &amp; Insights</string>
+    <string name="streak_page_subtitle">All-time analysis of your saved history</string>
+    <string name="streak_page_analyzed_days">Based on %1$d active days saved locally</string>
+    <string name="streak_page_current_label">CURRENT STREAK</string>
+    <string name="streak_page_longest_label">LONGEST STREAK</string>
+    <string name="streak_page_on_budget_rate">ON-BUDGET RATE</string>
+    <string name="streak_page_extremes_title">ALL-TIME SCREEN TIME RECORDS</string>
+    <string name="streak_page_highest_label">HIGHEST SCREEN TIME</string>
+    <string name="streak_page_lowest_label">LOWEST SCREEN TIME</string>
+    <string name="streak_page_avg_label">OVERALL DAILY AVG</string>
+    <string name="streak_page_heavy_time_title">HEAVY USAGE TIME (AVG)</string>
+    <string name="streak_page_heavy_time_sub">Averaged per hour across %1$d recent days</string>
+    <string name="streak_page_heavy_time_empty">No hourly event data yet. Check back after using a few apps today.</string>
+    <string name="streak_page_heavy_day_title">HEAVY USAGE DAY (AVG)</string>
+    <string name="streak_page_heavy_day_sub">Average screen time by weekday across all saved days</string>
+    <string name="streak_page_heavy_day_empty">No saved daily history yet to compare weekdays.</string>
+    <string name="streak_page_peak_avg_fmt">avg %1$s</string>
+    <string name="streak_page_days_count_fmt">%1$d days</string>
+    <string name="streak_page_no_records">No activity recorded yet. Use your phone and pull to refresh.</string>
+    <string name="streak_page_tap_to_view">Tap to open receipt</string>
+    <string name="streak_page_top_app_fmt">Top: %1$s</string>
+    <string name="streak_page_under_cap_fmt">Within %1$s cap</string>
+    <string name="streak_page_over_cap_fmt">Above %1$s cap</string>
 
     <!-- Week-over-Week Comparison -->
     <string name="comparison_label">VS LAST %1$s</string>
@@ -147,6 +172,17 @@
     <string name="setting_bundle_peeks">Bundle Quick Peeks</string>
     <string name="setting_bundle_peeks_desc">Roll apps used under 1 min into one line item</string>
     <string name="setting_paper_theme">Receipt Theme</string>
+    <string name="theme_group_material_you">MATERIAL YOU · FROM WALLPAPER</string>
+    <string name="theme_group_classic">CLASSIC PAPER STYLES</string>
+    <string name="theme_badge_wallpaper">WALLPAPER</string>
+    <string name="theme_you_tonal">You Tonal</string>
+    <string name="theme_you_tonal_sub">Wallpaper Soft</string>
+    <string name="theme_you_expressive">You Expressive</string>
+    <string name="theme_you_expressive_sub">Wallpaper Bold</string>
+    <string name="theme_you_vibrant">You Vibrant</string>
+    <string name="theme_you_vibrant_sub">Wallpaper Vivid</string>
+    <string name="theme_you_mono">You Mono</string>
+    <string name="theme_you_mono_sub">Wallpaper Ink</string>
     <string name="theme_classic">Classic</string>
     <string name="theme_classic_sub">Cream Bistro</string>
     <string name="theme_espresso">Espresso</string>
@@ -218,6 +254,20 @@
     <string name="theme_mode_regional_dark_desc">Switches automatically by local time (6 AM–6 PM light) · Currently dark</string>
     <string name="theme_mode_regional_light_desc">Switches automatically by local time (6 AM–6 PM light) · Currently light</string>
     <string name="theme_mode_widget_sync_desc">Applies to the app, shared receipts, and all home screen widgets.</string>
+
+    <!-- Suggestions & Feedback -->
+    <string name="setting_section_feedback">SUPPORT &amp; FEEDBACK</string>
+    <string name="setting_feedback_title">Suggestions &amp; Feedback</string>
+    <string name="setting_feedback_desc">Share ideas, bugs, or improvements via your mail app</string>
+    <string name="feedback_sheet_title">Suggestions &amp; Feedback</string>
+    <string name="feedback_sheet_subtitle">Tell us how we can make TimeCheck better. Your mail app will open ready to send.</string>
+    <string name="feedback_topic_suggestion">Suggestion</string>
+    <string name="feedback_topic_bug">Bug Report</string>
+    <string name="feedback_topic_feature">Feature Idea</string>
+    <string name="feedback_message_hint">Write your suggestion or feedback…</string>
+    <string name="feedback_send_button">Open Mail App &amp; Send</string>
+    <string name="feedback_no_mail_app">No default email app found on this device.</string>
+    <string name="setting_version_label">TimeCheck v%1$s</string>
 
     <!-- Home Screen Widgets -->
     <string name="widget_compact_label">TimeCheck Ticker</string>

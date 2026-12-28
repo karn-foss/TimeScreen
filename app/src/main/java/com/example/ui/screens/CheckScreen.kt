@@ -28,8 +28,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.outlined.IosShare
-import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -38,7 +39,6 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -61,11 +61,9 @@ import com.example.data.DailyReceipt
 import com.example.data.OnBudgetStreak
 import com.example.data.ReceiptFormatters
 import com.example.data.ReceiptPreferences
-import com.example.data.ReceiptThemeStyle
 import com.example.data.UsageHistoryRepository
 import com.example.data.WeekOverWeekComparison
 import com.example.ui.components.PermissionCheckCard
-import com.example.ui.components.ReceiptThemeGrid
 import com.example.ui.components.ReceiptView
 import com.example.ui.components.TabletopBackground
 import com.example.ui.theme.LocalReceiptPalette
@@ -92,14 +90,13 @@ fun CheckScreen(
     onGrantAccess: () -> Unit,
     onToggleGroupByCourse: (Boolean) -> Unit,
     onToggleBundlePeeks: (Boolean) -> Unit,
-    onSelectThemeStyle: (ReceiptThemeStyle) -> Unit,
+    onOpenStreakPage: () -> Unit,
     onItemClick: (AppUsageLineItem) -> Unit,
     iconProvider: (String) -> ImageBitmap?,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalReceiptPalette.current
     val scrollState = rememberScrollState()
-    var showThemeSheet by remember { mutableStateOf(false) }
 
     TabletopBackground(modifier = modifier) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -175,14 +172,21 @@ fun CheckScreen(
 
                 Spacer(modifier = Modifier.width(4.dp))
 
+                val streakActive = onBudgetStreak.currentDays > 0
+                val streakTint = when {
+                    onBudgetStreak.todayExceeded -> palette.crimson
+                    onBudgetStreak.currentDays >= 7 -> palette.amber
+                    streakActive -> palette.sage
+                    else -> palette.ink
+                }
                 IconButton(
-                    onClick = { showThemeSheet = true },
-                    modifier = Modifier.testTag("open_theme_picker_button"),
+                    onClick = onOpenStreakPage,
+                    modifier = Modifier.testTag("open_streak_page_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Palette,
-                        contentDescription = stringResource(R.string.action_choose_theme),
-                        tint = palette.ink,
+                        imageVector = if (streakActive) Icons.Filled.LocalFireDepartment else Icons.Outlined.LocalFireDepartment,
+                        contentDescription = stringResource(R.string.action_open_streaks),
+                        tint = streakTint,
                     )
                 }
 
@@ -352,36 +356,6 @@ fun CheckScreen(
                         }
                     }
                 }
-            }
-        }
-    }
-
-    if (showThemeSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showThemeSheet = false },
-            containerColor = palette.paper,
-            contentColor = palette.ink,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 24.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.sheet_themes_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = palette.ink,
-                )
-                Spacer(modifier = Modifier.height(14.dp))
-                ReceiptThemeGrid(
-                    selectedStyle = preferences.receiptThemeStyle,
-                    onSelectStyle = { style ->
-                        onSelectThemeStyle(style)
-                        showThemeSheet = false
-                    },
-                )
             }
         }
     }

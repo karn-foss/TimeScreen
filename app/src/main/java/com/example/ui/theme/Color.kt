@@ -232,6 +232,10 @@ val BlueprintLightReceiptPalette = ReceiptPalette(
 )
 
 fun paletteForStyle(style: ReceiptThemeStyle): ReceiptPalette = when (style) {
+    ReceiptThemeStyle.YOU_TONAL,
+    ReceiptThemeStyle.YOU_EXPRESSIVE,
+    ReceiptThemeStyle.YOU_VIBRANT,
+    ReceiptThemeStyle.YOU_MONOCHROME -> ClassicReceiptPalette
     ReceiptThemeStyle.CLASSIC -> ClassicReceiptPalette
     ReceiptThemeStyle.ESPRESSO -> EspressoReceiptPalette
     ReceiptThemeStyle.SAKURA -> SakuraReceiptPalette
@@ -243,6 +247,10 @@ fun paletteForStyle(style: ReceiptThemeStyle): ReceiptPalette = when (style) {
 fun paletteForStyle(style: ReceiptThemeStyle, isDark: Boolean): ReceiptPalette =
     if (isDark) {
         when (style) {
+            ReceiptThemeStyle.YOU_TONAL,
+            ReceiptThemeStyle.YOU_EXPRESSIVE,
+            ReceiptThemeStyle.YOU_VIBRANT,
+            ReceiptThemeStyle.YOU_MONOCHROME -> ClassicDarkReceiptPalette
             ReceiptThemeStyle.CLASSIC -> ClassicDarkReceiptPalette
             ReceiptThemeStyle.ESPRESSO -> EspressoReceiptPalette
             ReceiptThemeStyle.SAKURA -> SakuraDarkReceiptPalette
@@ -252,6 +260,10 @@ fun paletteForStyle(style: ReceiptThemeStyle, isDark: Boolean): ReceiptPalette =
         }
     } else {
         when (style) {
+            ReceiptThemeStyle.YOU_TONAL,
+            ReceiptThemeStyle.YOU_EXPRESSIVE,
+            ReceiptThemeStyle.YOU_VIBRANT,
+            ReceiptThemeStyle.YOU_MONOCHROME -> ClassicReceiptPalette
             ReceiptThemeStyle.CLASSIC -> ClassicReceiptPalette
             ReceiptThemeStyle.ESPRESSO -> EspressoLightReceiptPalette
             ReceiptThemeStyle.SAKURA -> SakuraReceiptPalette

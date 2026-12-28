@@ -23,6 +23,9 @@ interface DailyUsageDao {
     @Query("SELECT * FROM daily_usage_history WHERE dateKey >= :minDateKey ORDER BY dateKey ASC")
     suspend fun getSince(minDateKey: String): List<DailyUsageRecordEntity>
 
+    @Query("SELECT * FROM daily_usage_history ORDER BY dateKey ASC")
+    suspend fun getAll(): List<DailyUsageRecordEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(record: DailyUsageRecordEntity)
 

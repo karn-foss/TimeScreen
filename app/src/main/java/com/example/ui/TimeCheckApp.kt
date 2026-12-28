@@ -47,6 +47,7 @@ import com.example.ui.components.SessionDetailSheet
 import com.example.ui.screens.CheckScreen
 import com.example.ui.screens.LedgerScreen
 import com.example.ui.screens.RegisterScreen
+import com.example.ui.screens.StreakScreen
 import com.example.ui.theme.TimeCheckTheme
 
 private data class NavDestination(
@@ -107,7 +108,7 @@ fun TimeCheckApp(
     }
 
     // Return to primary Check tab when pressing system Back from secondary tabs
-    BackHandler(enabled = state.selectedTab != AppTab.CHECK) {
+    BackHandler(enabled = !state.isStreakPageOpen && state.selectedTab != AppTab.CHECK) {
         viewModel.selectTab(AppTab.CHECK)
     }
 
@@ -175,7 +176,17 @@ fun TimeCheckApp(
                     }
 
                     Box(modifier = Modifier.weight(1f).fillMaxSize()) {
-                        when (state.selectedTab) {
+                        if (state.isStreakPageOpen) {
+                            StreakScreen(
+                                hasUsageAccess = state.hasUsageAccess,
+                                isLoading = state.isLoadingInsights,
+                                insights = state.streakInsights,
+                                preferences = state.preferences,
+                                onBack = viewModel::closeStreakPage,
+                                onOpenDayMillis = viewModel::openDayByMillis,
+                                onGrantAccess = { viewModel.openUsageAccessSettings() },
+                            )
+                        } else when (state.selectedTab) {
                             AppTab.CHECK -> CheckScreen(
                                 hasUsageAccess = state.hasUsageAccess,
                                 isLoading = state.isLoadingReceipt,
@@ -195,7 +206,7 @@ fun TimeCheckApp(
                                 onGrantAccess = { viewModel.openUsageAccessSettings() },
                                 onToggleGroupByCourse = viewModel::setGroupByCourse,
                                 onToggleBundlePeeks = viewModel::setBundleQuickPeeks,
-                                onSelectThemeStyle = viewModel::setReceiptThemeStyle,
+                                onOpenStreakPage = viewModel::openStreakPage,
                                 onItemClick = viewModel::openDetailItem,
                                 iconProvider = viewModel::getAppIconBitmap,
                             )
