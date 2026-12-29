@@ -269,6 +269,20 @@
     <string name="feedback_no_mail_app">No default email app found on this device.</string>
     <string name="setting_version_label">TimeCheck v%1$s</string>
 
+    <!-- Local Backup & Restore -->
+    <string name="setting_section_backup">LOCAL BACKUP &amp; RESTORE</string>
+    <string name="setting_backup_desc">%1$d / 365 days saved locally · Export JSON or CSV to keep history across phones</string>
+    <string name="action_export_json">Export JSON</string>
+    <string name="action_export_csv">Export CSV</string>
+    <string name="action_import_backup">Restore Backup (JSON / CSV)</string>
+    <string name="backup_export_success">Exported %1$d days as %2$s.</string>
+    <string name="backup_export_empty">No saved history days to export yet.</string>
+    <string name="backup_export_error">Could not save backup file.</string>
+    <string name="backup_import_success">Restored %1$d new or updated days.</string>
+    <string name="backup_import_uptodate">Backup read (%1$d records) — local history is already up to date.</string>
+    <string name="backup_import_empty">No valid history records found in that file.</string>
+    <string name="backup_import_error">Could not read backup file. Choose a valid TimeCheck JSON or CSV.</string>
+
     <!-- Home Screen Widgets -->
     <string name="widget_compact_label">TimeCheck Ticker</string>
     <string name="widget_compact_desc">Compact daily screen time total with budget status and weekly % delta.</string>

@@ -2,6 +2,7 @@ package com.example.ui
 
 import android.app.Application
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.ImageBitmap
@@ -11,8 +12,10 @@ import com.example.R
 import com.example.data.AppTab
 import com.example.data.AppThemeMode
 import com.example.data.AppUsageLineItem
+import com.example.data.BackupFormat
 import com.example.data.DailyReceipt
 import com.example.data.DurationFormat
+import com.example.data.HistoryBackupManager
 import com.example.data.LedgerDaySummary
 import com.example.data.LedgerFilter
 import com.example.data.MonthlyLedgerSummary
@@ -307,6 +310,73 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun notifyMessage(message: String) {
         viewModelScope.launch { _snackbarEvents.emit(message) }
+    }
+
+    fun exportHistoryBackup(uri: Uri, format: BackupFormat) {
+        val context = getApplication<Application>()
+        viewModelScope.launch {
+            try {
+                val records = historyRepo.getAll().map { entity ->
+                    LedgerDaySummary(
+                        dateKey = entity.dateKey,
+                        dateMillis = entity.dateMillis,
+                        checkNumber = entity.checkNumber,
+                        totalTimeMs = entity.totalTimeMs,
+                        itemCount = entity.itemCount,
+                        pickupCount = entity.pickupCount,
+                        topAppName = entity.topAppName,
+                    )
+                }
+                if (records.isEmpty()) {
+                    _snackbarEvents.emit(context.getString(R.string.backup_export_empty))
+                    return@launch
+                }
+                val count = HistoryBackupManager.exportToUri(
+                    context = context,
+                    uri = uri,
+                    format = format,
+                    records = records,
+                    dailyBudgetMinutes = _uiState.value.preferences.dailyBudgetMinutes,
+                )
+                _snackbarEvents.emit(
+                    context.getString(
+                        R.string.backup_export_success,
+                        count,
+                        format.extension.uppercase(),
+                    )
+                )
+            } catch (_: Exception) {
+                _snackbarEvents.emit(context.getString(R.string.backup_export_error))
+            }
+        }
+    }
+
+    fun importHistoryBackup(uri: Uri) {
+        val context = getApplication<Application>()
+        viewModelScope.launch {
+            try {
+                val parsed = HistoryBackupManager.importFromUri(context, uri)
+                if (parsed.records.isEmpty()) {
+                    _snackbarEvents.emit(context.getString(R.string.backup_import_empty))
+                    return@launch
+                }
+                val importedCount = historyRepo.importRecords(parsed.records)
+                loadLedger(syncFromSystem = false)
+                refreshStreak()
+                if (_uiState.value.isStreakPageOpen) {
+                    loadStreakInsights(syncFromSystem = false)
+                }
+                ReceiptWidgetUpdater.updateAllWidgets(context)
+                val msg = if (importedCount > 0) {
+                    context.getString(R.string.backup_import_success, importedCount)
+                } else {
+                    context.getString(R.string.backup_import_uptodate, parsed.records.size)
+                }
+                _snackbarEvents.emit(msg)
+            } catch (_: Exception) {
+                _snackbarEvents.emit(context.getString(R.string.backup_import_error))
+            }
+        }
     }
 
     fun setGroupByCourse(enabled: Boolean) {

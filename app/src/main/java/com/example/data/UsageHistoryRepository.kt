@@ -80,6 +80,35 @@ class UsageHistoryRepository(private val dao: DailyUsageDao) {
             pruneExpired()
         }
 
+    /**
+     * Merges restored backup records into the local Room archive without overwriting
+     * strictly higher existing daily totals, returning the count of records imported/updated.
+     */
+    suspend fun importRecords(records: List<LedgerDaySummary>): Int = withContext(Dispatchers.IO) {
+        if (records.isEmpty()) return@withContext 0
+        val cutoffKey = ReceiptFormatters.dateKey(ReceiptFormatters.startOfDay(-(MAX_HISTORY_DAYS - 1)))
+        val eligible = records.filter { it.dateKey >= cutoffKey && it.totalTimeMs >= 0L }
+        if (eligible.isEmpty()) return@withContext 0
+
+        val existingMap = dao.getAll().associateBy { it.dateKey }
+        val toUpsert = eligible.mapNotNull { incoming ->
+            val existing = existingMap[incoming.dateKey]
+            when {
+                existing == null && incoming.totalTimeMs > 0L -> incoming.toEntity()
+                existing != null && incoming.totalTimeMs > existing.totalTimeMs -> incoming.toEntity()
+                existing != null && incoming.totalTimeMs == existing.totalTimeMs &&
+                    existing.topAppName.isNullOrBlank() && !incoming.topAppName.isNullOrBlank() ->
+                    incoming.toEntity()
+                else -> null
+            }
+        }
+        if (toUpsert.isNotEmpty()) {
+            dao.upsertAll(toUpsert)
+        }
+        pruneExpired()
+        toUpsert.size
+    }
+
     suspend fun pruneExpired() = withContext(Dispatchers.IO) {
         val cutoffKey = ReceiptFormatters.dateKey(ReceiptFormatters.startOfDay(-(MAX_HISTORY_DAYS - 1)))
         dao.pruneOlderThan(cutoffKey)

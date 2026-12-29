@@ -20,6 +20,7 @@ import com.example.R
 import com.example.data.AppThemeMode
 import com.example.data.DailyReceipt
 import com.example.data.DurationFormat
+import com.example.data.LedgerDaySummary
 import com.example.data.PreferencesRepository
 import com.example.data.ReceiptFormatters
 import com.example.data.ReceiptPreferences
@@ -50,6 +51,7 @@ internal fun BroadcastReceiver.runWidgetAsync(block: suspend () -> Unit) {
 object ReceiptWidgetUpdater {
 
     const val ACTION_REFRESH_WIDGETS = "com.example.action.REFRESH_RECEIPT_WIDGETS"
+    const val ACTION_CYCLE_WIDGET_MODE = "com.example.action.CYCLE_WIDGET_MODE"
 
     private const val RETRO_CREAM = 0xFFFFF6DF.toInt()
     private const val RETRO_INK = 0xFF362214.toInt()
@@ -77,6 +79,7 @@ object ReceiptWidgetUpdater {
         val hasAccess: Boolean,
         val receipt: DailyReceipt?,
         val comparison: WeekOverWeekComparison?,
+        val yesterday: LedgerDaySummary?,
     )
 
     private suspend fun loadSnapshot(context: Context): WidgetSnapshot {
@@ -90,15 +93,37 @@ object ReceiptWidgetUpdater {
         if (receipt != null) {
             AppLimitNotifier.checkAndNotify(context, receipt, prefs)
         }
+        val historyRepo = if (receipt != null) {
+            UsageHistoryRepository(TimeCheckDatabase.getInstance(context).dailyUsageDao())
+        } else null
         val comparison = receipt?.let {
-            val historyRepo = UsageHistoryRepository(TimeCheckDatabase.getInstance(context).dailyUsageDao())
             val lastWeekCal = ReceiptFormatters.startOfDay(-7)
-            val lastWeekMs = historyRepo.getByDateKey(ReceiptFormatters.dateKey(lastWeekCal))?.totalTimeMs
+            val lastWeekMs = historyRepo?.getByDateKey(ReceiptFormatters.dateKey(lastWeekCal))?.totalTimeMs
                 ?: usageRepo.loadDaySummary(-7, prefs)?.totalTimeMs
                 ?: 0L
             WeekOverWeekComparison.compute(it.totalTimeMs, lastWeekMs, lastWeekCal.timeInMillis)
         }
-        return WidgetSnapshot(prefs, isDark, hasAccess, receipt, comparison)
+        val yesterday = receipt?.let {
+            val ydayKey = ReceiptFormatters.dateKey(ReceiptFormatters.startOfDay(-1))
+            historyRepo?.getByDateKey(ydayKey)?.let { entity ->
+                LedgerDaySummary(
+                    dateKey = entity.dateKey,
+                    dateMillis = entity.dateMillis,
+                    checkNumber = entity.checkNumber,
+                    totalTimeMs = entity.totalTimeMs,
+                    itemCount = entity.itemCount,
+                    pickupCount = entity.pickupCount,
+                    topAppName = entity.topAppName,
+                )
+            } ?: usageRepo.loadDaySummary(-1, prefs)
+        }
+        return WidgetSnapshot(prefs, isDark, hasAccess, receipt, comparison, yesterday)
+    }
+
+    suspend fun cycleWidgetMode(context: Context, appWidgetId: Int) = withContext(Dispatchers.IO) {
+        if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return@withContext
+        WidgetViewModeStore.cycleMode(context, appWidgetId)
+        updateSingleWidget(context, appWidgetId)
     }
 
     suspend fun updateAllWidgets(context: Context) = withContext(Dispatchers.IO) {
@@ -124,7 +149,7 @@ object ReceiptWidgetUpdater {
 
         val snapshot = loadSnapshot(context)
         for (id in compactIds) {
-            manager.updateAppWidget(id, buildCompactViews(context, snapshot, manager.getAppWidgetOptions(id)))
+            manager.updateAppWidget(id, buildCompactViews(context, id, snapshot, manager.getAppWidgetOptions(id)))
         }
         for (id in billIds) {
             manager.updateAppWidget(id, buildBillViews(context, id, snapshot, manager.getAppWidgetOptions(id)))
@@ -160,7 +185,7 @@ object ReceiptWidgetUpdater {
 
         when (info.provider.className) {
             TimeCheckCompactWidgetProvider::class.java.name -> {
-                manager.updateAppWidget(appWidgetId, buildCompactViews(context, snapshot, options))
+                manager.updateAppWidget(appWidgetId, buildCompactViews(context, appWidgetId, snapshot, options))
             }
             TimeCheckReceiptWidgetProvider::class.java.name -> {
                 manager.updateAppWidget(appWidgetId, buildBillViews(context, appWidgetId, snapshot, options))
@@ -222,12 +247,14 @@ object ReceiptWidgetUpdater {
         nameColor: Int,
         timeColor: Int,
         alertColor: Int,
+        accentColor: Int,
         fontVariant: Int,
         textSizeSp: Float,
         durationFormat: DurationFormat,
         emptyText: String,
         showList: Boolean,
         compactLabels: Boolean,
+        viewMode: WidgetViewMode,
         pendingRequestCode: Int,
     ) {
         if (!showList) {
@@ -244,25 +271,35 @@ object ReceiptWidgetUpdater {
             putExtra(ReceiptWidgetListService.EXTRA_NAME_COLOR, nameColor)
             putExtra(ReceiptWidgetListService.EXTRA_TIME_COLOR, timeColor)
             putExtra(ReceiptWidgetListService.EXTRA_ALERT_COLOR, alertColor)
+            putExtra(ReceiptWidgetListService.EXTRA_ACCENT_COLOR, accentColor)
             putExtra(ReceiptWidgetListService.EXTRA_FONT_VARIANT, fontVariant)
             putExtra(ReceiptWidgetListService.EXTRA_TEXT_SIZE_SP, textSizeSp)
             putExtra(ReceiptWidgetListService.EXTRA_DURATION_FORMAT, durationFormat.id)
             putExtra(ReceiptWidgetListService.EXTRA_COMPACT_LABELS, compactLabels)
-            // Encode extras into Uri so Android creates a fresh factory whenever theme/style changes.
+            putExtra(ReceiptWidgetListService.EXTRA_VIEW_MODE, viewMode.id)
+            // Encode extras into Uri so Android creates a fresh factory whenever theme/style/mode changes.
             data = Uri.parse(toUri(Intent.URI_INTENT_SCHEME))
         }
         views.setRemoteAdapter(listViewId, adapterIntent)
         views.setPendingIntentTemplate(listViewId, openAppTemplateIntent(context, pendingRequestCode))
     }
 
+    private fun formatSignedDelta(diffMs: Long, format: DurationFormat): String = when {
+        diffMs > 0L -> "+${ReceiptFormatters.formatDuration(diffMs, format, false)}"
+        diffMs < 0L -> "-${ReceiptFormatters.formatDuration(-diffMs, format, false)}"
+        else -> "0m"
+    }
+
     private fun buildCompactViews(
         context: Context,
+        appWidgetId: Int,
         snapshot: WidgetSnapshot,
         options: Bundle?,
     ): RemoteViews {
         val prefs = snapshot.prefs
         val receipt = snapshot.receipt
         val comparison = snapshot.comparison
+        val mode = WidgetViewModeStore.getMode(context, appWidgetId)
         val views = RemoteViews(context.packageName, R.layout.widget_compact_receipt)
         val palette = DynamicPaletteEngine.resolveReceiptPalette(context, prefs.receiptThemeStyle, snapshot.isDark)
 
@@ -302,54 +339,112 @@ object ReceiptWidgetUpdater {
             views.setTextViewText(R.id.widget_compact_delta, "—")
             views.setTextColor(R.id.widget_compact_delta, muted)
         } else {
-            val isOver = receipt.totalTimeMs > prefs.dailyBudgetMinutes * 60_000L
-            val statusColor = when {
-                receipt.items.isEmpty() -> amber
-                isOver -> crimson
-                else -> sage
-            }
-            val statusText = context.getString(
-                when {
-                    receipt.items.isEmpty() -> R.string.receipt_stamp_empty
-                    isOver -> R.string.receipt_stamp_over
-                    else -> R.string.receipt_stamp_under
-                }
-            )
-            views.setTextViewText(R.id.widget_compact_header, "TIMECHECK · CHK ${receipt.checkNumber}")
-            views.setTextViewText(
-                R.id.widget_compact_total,
-                ReceiptFormatters.formatDuration(receipt.totalTimeMs, prefs.durationFormat, false),
-            )
-            views.setTextColor(R.id.widget_compact_total, if (isOver) crimson else ink)
-            views.setTextViewText(R.id.widget_compact_meta, statusText)
-            views.setTextColor(R.id.widget_compact_meta, statusColor)
+            val capMs = (prefs.dailyBudgetMinutes * 60_000L).coerceAtLeast(60_000L)
+            val isOver = receipt.totalTimeMs > capMs
+            val remainingMs = capMs - receipt.totalTimeMs
+            val ydayMs = snapshot.yesterday?.totalTimeMs ?: 0L
+            val ydayDiff = receipt.totalTimeMs - ydayMs
 
-            val pct = comparison?.percentDiff
-            if (comparison?.hasBaseline == true && pct != null) {
-                views.setTextViewText(
-                    R.id.widget_compact_delta,
-                    when {
-                        pct > 0 -> "▲ +$pct%"
-                        pct < 0 -> "▼ $pct%"
-                        else -> "= 0%"
-                    },
-                )
-                views.setTextColor(
-                    R.id.widget_compact_delta,
-                    when {
-                        pct > 0 -> crimson
-                        pct < 0 -> sage
-                        else -> amber
-                    },
-                )
-            } else {
-                views.setTextViewText(R.id.widget_compact_delta, "${receipt.items.size} apps")
-                views.setTextColor(R.id.widget_compact_delta, muted)
+            when (mode) {
+                WidgetViewMode.TOP_APPS -> {
+                    val statusColor = when {
+                        receipt.items.isEmpty() -> amber
+                        isOver -> crimson
+                        else -> sage
+                    }
+                    val statusText = context.getString(
+                        when {
+                            receipt.items.isEmpty() -> R.string.receipt_stamp_empty
+                            isOver -> R.string.receipt_stamp_over
+                            else -> R.string.receipt_stamp_under
+                        }
+                    )
+                    views.setTextViewText(R.id.widget_compact_header, "TIMECHECK · CHK ${receipt.checkNumber}")
+                    views.setTextViewText(
+                        R.id.widget_compact_total,
+                        ReceiptFormatters.formatDuration(receipt.totalTimeMs, prefs.durationFormat, false),
+                    )
+                    views.setTextColor(R.id.widget_compact_total, if (isOver) crimson else ink)
+                    views.setTextViewText(R.id.widget_compact_meta, statusText)
+                    views.setTextColor(R.id.widget_compact_meta, statusColor)
+
+                    val pct = comparison?.percentDiff
+                    if (comparison?.hasBaseline == true && pct != null) {
+                        views.setTextViewText(
+                            R.id.widget_compact_delta,
+                            when {
+                                pct > 0 -> "▲ +$pct% ↻"
+                                pct < 0 -> "▼ $pct% ↻"
+                                else -> "= 0% ↻"
+                            },
+                        )
+                        views.setTextColor(
+                            R.id.widget_compact_delta,
+                            when {
+                                pct > 0 -> crimson
+                                pct < 0 -> sage
+                                else -> amber
+                            },
+                        )
+                    } else {
+                        views.setTextViewText(R.id.widget_compact_delta, "${receipt.items.size} apps ↻")
+                        views.setTextColor(R.id.widget_compact_delta, muted)
+                    }
+                }
+                WidgetViewMode.BUDGET_REMAINING -> {
+                    val capPct = ((receipt.totalTimeMs * 100L) / capMs).toInt()
+                    views.setTextViewText(R.id.widget_compact_header, "TIMECHECK · DAILY BUDGET")
+                    views.setTextViewText(
+                        R.id.widget_compact_total,
+                        ReceiptFormatters.formatDuration(abs(remainingMs), prefs.durationFormat, false),
+                    )
+                    views.setTextColor(R.id.widget_compact_total, if (isOver) crimson else sage)
+                    views.setTextViewText(
+                        R.id.widget_compact_meta,
+                        if (isOver) "OVER CAP · $capPct%" else "LEFT ON CAP · $capPct%",
+                    )
+                    views.setTextColor(R.id.widget_compact_meta, if (isOver) crimson else sage)
+                    views.setTextViewText(R.id.widget_compact_delta, "BUDGET ↻")
+                    views.setTextColor(R.id.widget_compact_delta, if (isOver) crimson else sage)
+                }
+                WidgetViewMode.YESTERDAY_VS_TODAY -> {
+                    views.setTextViewText(R.id.widget_compact_header, "TIMECHECK · YDAY VS TODAY")
+                    if (ydayMs > 0L) {
+                        views.setTextViewText(
+                            R.id.widget_compact_total,
+                            formatSignedDelta(ydayDiff, prefs.durationFormat),
+                        )
+                        val deltaColor = when {
+                            ydayDiff > 0L -> crimson
+                            ydayDiff < 0L -> sage
+                            else -> amber
+                        }
+                        views.setTextColor(R.id.widget_compact_total, deltaColor)
+                        views.setTextViewText(
+                            R.id.widget_compact_meta,
+                            "YDAY ${ReceiptFormatters.formatDuration(ydayMs, prefs.durationFormat, false)}",
+                        )
+                        views.setTextColor(R.id.widget_compact_meta, muted)
+                        views.setTextViewText(R.id.widget_compact_delta, "VS YDAY ↻")
+                        views.setTextColor(R.id.widget_compact_delta, deltaColor)
+                    } else {
+                        views.setTextViewText(
+                            R.id.widget_compact_total,
+                            ReceiptFormatters.formatDuration(receipt.totalTimeMs, prefs.durationFormat, false),
+                        )
+                        views.setTextColor(R.id.widget_compact_total, ink)
+                        views.setTextViewText(R.id.widget_compact_meta, "NO DATA YESTERDAY")
+                        views.setTextColor(R.id.widget_compact_meta, muted)
+                        views.setTextViewText(R.id.widget_compact_delta, "VS YDAY ↻")
+                        views.setTextColor(R.id.widget_compact_delta, muted)
+                    }
+                }
             }
         }
 
         views.setOnClickPendingIntent(R.id.widget_compact_root, openAppPendingIntent(context, 401))
         views.setOnClickPendingIntent(R.id.widget_compact_refresh, refreshPendingIntent(context, 402))
+        views.setOnClickPendingIntent(R.id.widget_compact_delta, cycleModePendingIntent(context, appWidgetId))
         return views
     }
 
@@ -395,47 +490,99 @@ object ReceiptWidgetUpdater {
         views.setTextColor(R.id.widget_bill_total_label, muted)
         views.setTextColor(R.id.widget_bill_empty, palette.inkFaint.toArgb())
 
+        val mode = WidgetViewModeStore.getMode(context, appWidgetId)
         val emptyText = if (!snapshot.hasAccess || receipt == null) {
             views.setTextViewText(R.id.widget_bill_subtitle, "ACCESS REQUIRED")
+            views.setTextViewText(R.id.widget_bill_total_label, "TOTAL TIME")
             views.setTextViewText(R.id.widget_bill_total, "—")
             views.setTextColor(R.id.widget_bill_total, ink)
             views.setTextViewText(R.id.widget_bill_comparison, "")
             "TAP TO GRANT USAGE ACCESS"
         } else {
+            val capMs = (prefs.dailyBudgetMinutes * 60_000L).coerceAtLeast(60_000L)
+            val isOver = receipt.totalTimeMs > capMs
+            val remainingMs = capMs - receipt.totalTimeMs
+            val ydayMs = snapshot.yesterday?.totalTimeMs ?: 0L
+            val ydayDiff = receipt.totalTimeMs - ydayMs
+
             views.setTextViewText(
                 R.id.widget_bill_subtitle,
-                "CHK ${receipt.checkNumber} · ${ReceiptFormatters.displayDate(receipt.dateMillis).uppercase(Locale.getDefault())}",
+                "CHK ${receipt.checkNumber} · ${mode.headerSuffix}",
             )
-            val isOver = receipt.totalTimeMs > prefs.dailyBudgetMinutes * 60_000L
-            views.setTextViewText(
-                R.id.widget_bill_total,
-                ReceiptFormatters.formatDuration(receipt.totalTimeMs, prefs.durationFormat, false),
-            )
-            views.setTextColor(R.id.widget_bill_total, if (isOver) crimson else ink)
 
-            val pct = comparison?.percentDiff
-            if (comparison?.hasBaseline == true && pct != null) {
-                views.setTextViewText(
-                    R.id.widget_bill_comparison,
-                    when {
-                        pct > 0 -> "▲ +$pct% vs last ${comparison.lastWeekDayName}"
-                        pct < 0 -> "▼ ${abs(pct)}% less vs last ${comparison.lastWeekDayName}"
-                        else -> "= Same as last ${comparison.lastWeekDayName}"
-                    },
-                )
-                views.setTextColor(
-                    R.id.widget_bill_comparison,
-                    when {
-                        pct > 0 -> crimson
-                        pct < 0 -> sage
-                        else -> amber
-                    },
-                )
-            } else {
-                views.setTextViewText(R.id.widget_bill_comparison, if (isOver) "OVER BUDGET" else "ON BUDGET")
-                views.setTextColor(R.id.widget_bill_comparison, if (isOver) crimson else sage)
+            when (mode) {
+                WidgetViewMode.TOP_APPS -> {
+                    views.setTextViewText(R.id.widget_bill_total_label, "TOTAL TIME")
+                    views.setTextViewText(
+                        R.id.widget_bill_total,
+                        ReceiptFormatters.formatDuration(receipt.totalTimeMs, prefs.durationFormat, false),
+                    )
+                    views.setTextColor(R.id.widget_bill_total, if (isOver) crimson else ink)
+
+                    val pct = comparison?.percentDiff
+                    if (comparison?.hasBaseline == true && pct != null) {
+                        views.setTextViewText(
+                            R.id.widget_bill_comparison,
+                            when {
+                                pct > 0 -> "▲ +$pct% vs last ${comparison.lastWeekDayName} ↻"
+                                pct < 0 -> "▼ ${abs(pct)}% less vs last ${comparison.lastWeekDayName} ↻"
+                                else -> "= Same as last ${comparison.lastWeekDayName} ↻"
+                            },
+                        )
+                        views.setTextColor(
+                            R.id.widget_bill_comparison,
+                            when {
+                                pct > 0 -> crimson
+                                pct < 0 -> sage
+                                else -> amber
+                            },
+                        )
+                    } else {
+                        views.setTextViewText(R.id.widget_bill_comparison, (if (isOver) "OVER BUDGET" else "ON BUDGET") + " ↻")
+                        views.setTextColor(R.id.widget_bill_comparison, if (isOver) crimson else sage)
+                    }
+                    "NO ORDERS YET TODAY"
+                }
+                WidgetViewMode.BUDGET_REMAINING -> {
+                    val capPct = ((receipt.totalTimeMs * 100L) / capMs).toInt()
+                    val capStr = ReceiptFormatters.formatDuration(capMs, prefs.durationFormat, false)
+                    views.setTextViewText(R.id.widget_bill_total_label, if (isOver) "OVER TAB" else "LEFT ON TAB")
+                    views.setTextViewText(
+                        R.id.widget_bill_total,
+                        ReceiptFormatters.formatDuration(abs(remainingMs), prefs.durationFormat, false),
+                    )
+                    views.setTextColor(R.id.widget_bill_total, if (isOver) crimson else sage)
+                    views.setTextViewText(R.id.widget_bill_comparison, "CAP $capStr · $capPct% USED ↻")
+                    views.setTextColor(R.id.widget_bill_comparison, if (isOver) crimson else sage)
+                    "NO BUDGET DATA"
+                }
+                WidgetViewMode.YESTERDAY_VS_TODAY -> {
+                    views.setTextViewText(R.id.widget_bill_total_label, "VS YESTERDAY")
+                    if (ydayMs > 0L) {
+                        val deltaColor = when {
+                            ydayDiff > 0L -> crimson
+                            ydayDiff < 0L -> sage
+                            else -> amber
+                        }
+                        views.setTextViewText(R.id.widget_bill_total, formatSignedDelta(ydayDiff, prefs.durationFormat))
+                        views.setTextColor(R.id.widget_bill_total, deltaColor)
+                        views.setTextViewText(
+                            R.id.widget_bill_comparison,
+                            "YDAY ${ReceiptFormatters.formatDuration(ydayMs, prefs.durationFormat, false)} · TAP ↻",
+                        )
+                        views.setTextColor(R.id.widget_bill_comparison, deltaColor)
+                    } else {
+                        views.setTextViewText(
+                            R.id.widget_bill_total,
+                            ReceiptFormatters.formatDuration(receipt.totalTimeMs, prefs.durationFormat, false),
+                        )
+                        views.setTextColor(R.id.widget_bill_total, ink)
+                        views.setTextViewText(R.id.widget_bill_comparison, "NO YESTERDAY LOG · TAP ↻")
+                        views.setTextColor(R.id.widget_bill_comparison, muted)
+                    }
+                    "NO COMPARISON DATA"
+                }
             }
-            "NO ORDERS YET TODAY"
         }
 
         bindScrollableList(
@@ -447,17 +594,20 @@ object ReceiptWidgetUpdater {
             nameColor = ink,
             timeColor = ink,
             alertColor = crimson,
+            accentColor = sage,
             fontVariant = ReceiptWidgetListService.FONT_MONO,
             textSizeSp = rowTextSize,
             durationFormat = prefs.durationFormat,
             emptyText = emptyText,
             showList = showList,
             compactLabels = false,
+            viewMode = mode,
             pendingRequestCode = 403,
         )
 
         views.setOnClickPendingIntent(R.id.widget_bill_root, openAppPendingIntent(context, 403))
         views.setOnClickPendingIntent(R.id.widget_bill_refresh, refreshPendingIntent(context, 404))
+        views.setOnClickPendingIntent(R.id.widget_bill_comparison, cycleModePendingIntent(context, appWidgetId))
         return views
     }
 
@@ -517,9 +667,11 @@ object ReceiptWidgetUpdater {
         views.setInt(R.id.widget_retro_refresh, "setColorFilter", RETRO_CREAM)
         views.setTextViewText(R.id.widget_retro_title, "★ ${prefs.headerTitle.take(18).uppercase(Locale.US)} ★")
 
+        val mode = WidgetViewModeStore.getMode(context, appWidgetId)
         val emptyText = if (!snapshot.hasAccess || receipt == null) {
             views.setTextViewText(R.id.widget_retro_date, "CHECK CLOSED")
             views.setTextViewText(R.id.widget_retro_check, "NO ACCESS")
+            views.setTextViewText(R.id.widget_retro_total_label, "TOTAL")
             views.setTextViewText(R.id.widget_retro_total, "—")
             views.setTextColor(R.id.widget_retro_total, ink)
             views.setTextViewText(R.id.widget_retro_stamp, "CLOSED")
@@ -527,40 +679,81 @@ object ReceiptWidgetUpdater {
             views.setTextViewText(R.id.widget_retro_footer, "TIMECHECK DINER · EST. 2026")
             "TAP TO GRANT USAGE ACCESS"
         } else {
+            val capMs = (prefs.dailyBudgetMinutes * 60_000L).coerceAtLeast(60_000L)
+            val isOver = receipt.totalTimeMs > capMs
+            val remainingMs = capMs - receipt.totalTimeMs
+            val ydayMs = snapshot.yesterday?.totalTimeMs ?: 0L
+            val ydayDiff = receipt.totalTimeMs - ydayMs
+
             views.setTextViewText(
                 R.id.widget_retro_date,
-                "DATE: ${ReceiptFormatters.displayDate(receipt.dateMillis).uppercase(Locale.getDefault())}",
+                "MODE: ${mode.headerSuffix}",
             )
             views.setTextViewText(R.id.widget_retro_check, "CHK ${receipt.checkNumber}")
 
-            val isOver = receipt.totalTimeMs > prefs.dailyBudgetMinutes * 60_000L
-            views.setTextViewText(
-                R.id.widget_retro_total,
-                ReceiptFormatters.formatDuration(receipt.totalTimeMs, prefs.durationFormat, false),
-            )
-            views.setTextColor(R.id.widget_retro_total, if (isOver) crimson else ink)
-
-            views.setTextViewText(
-                R.id.widget_retro_stamp,
-                when {
-                    receipt.items.isEmpty() -> "NO ORDERS"
-                    isOver -> "OVER TAB"
-                    else -> "PAID IN FULL"
-                },
-            )
-            views.setTextColor(R.id.widget_retro_stamp, if (isOver) crimson else sage)
+            when (mode) {
+                WidgetViewMode.TOP_APPS -> {
+                    views.setTextViewText(R.id.widget_retro_total_label, "TOTAL")
+                    views.setTextViewText(
+                        R.id.widget_retro_total,
+                        ReceiptFormatters.formatDuration(receipt.totalTimeMs, prefs.durationFormat, false),
+                    )
+                    views.setTextColor(R.id.widget_retro_total, if (isOver) crimson else ink)
+                    views.setTextViewText(
+                        R.id.widget_retro_stamp,
+                        when {
+                            receipt.items.isEmpty() -> "NO ORDERS ↻"
+                            isOver -> "OVER TAB ↻"
+                            else -> "PAID IN FULL ↻"
+                        },
+                    )
+                    views.setTextColor(R.id.widget_retro_stamp, if (isOver) crimson else sage)
+                }
+                WidgetViewMode.BUDGET_REMAINING -> {
+                    views.setTextViewText(R.id.widget_retro_total_label, if (isOver) "OVER" else "LEFT")
+                    views.setTextViewText(
+                        R.id.widget_retro_total,
+                        ReceiptFormatters.formatDuration(abs(remainingMs), prefs.durationFormat, false),
+                    )
+                    views.setTextColor(R.id.widget_retro_total, if (isOver) crimson else sage)
+                    views.setTextViewText(R.id.widget_retro_stamp, "BUDGET ↻")
+                    views.setTextColor(R.id.widget_retro_stamp, if (isOver) crimson else sage)
+                }
+                WidgetViewMode.YESTERDAY_VS_TODAY -> {
+                    views.setTextViewText(R.id.widget_retro_total_label, "VS YDAY")
+                    if (ydayMs > 0L) {
+                        val deltaColor = when {
+                            ydayDiff > 0L -> crimson
+                            ydayDiff < 0L -> sage
+                            else -> ink
+                        }
+                        views.setTextViewText(R.id.widget_retro_total, formatSignedDelta(ydayDiff, prefs.durationFormat))
+                        views.setTextColor(R.id.widget_retro_total, deltaColor)
+                        views.setTextViewText(R.id.widget_retro_stamp, "YDAY ↻")
+                        views.setTextColor(R.id.widget_retro_stamp, deltaColor)
+                    } else {
+                        views.setTextViewText(
+                            R.id.widget_retro_total,
+                            ReceiptFormatters.formatDuration(receipt.totalTimeMs, prefs.durationFormat, false),
+                        )
+                        views.setTextColor(R.id.widget_retro_total, ink)
+                        views.setTextViewText(R.id.widget_retro_stamp, "NO YDAY ↻")
+                        views.setTextColor(R.id.widget_retro_stamp, muted)
+                    }
+                }
+            }
 
             val pct = comparison?.percentDiff
             views.setTextViewText(
                 R.id.widget_retro_footer,
                 if (comparison?.hasBaseline == true && pct != null) {
                     when {
-                        pct > 0 -> "▲ +$pct% VS LAST ${comparison.lastWeekDayName} · CALL AGAIN"
+                        pct > 0 -> "▲ +$pct% VS LAST ${comparison.lastWeekDayName} · TAP STAMP"
                         pct < 0 -> "▼ ${abs(pct)}% LESS VS LAST ${comparison.lastWeekDayName}"
-                        else -> "SAME AS LAST ${comparison.lastWeekDayName} · CALL AGAIN"
+                        else -> "SAME AS LAST ${comparison.lastWeekDayName} · TAP STAMP"
                     }
                 } else {
-                    "PKP: ${receipt.pickupCount} · THANK YOU · CALL AGAIN"
+                    "PKP: ${receipt.pickupCount} · TAP STAMP TO SWITCH"
                 },
             )
             "NO ORDERS LOGGED YET"
@@ -575,17 +768,20 @@ object ReceiptWidgetUpdater {
             nameColor = ink,
             timeColor = ink,
             alertColor = crimson,
+            accentColor = sage,
             fontVariant = ReceiptWidgetListService.FONT_MONO,
             textSizeSp = rowTextSize,
             durationFormat = prefs.durationFormat,
             emptyText = emptyText,
             showList = showList,
             compactLabels = false,
+            viewMode = mode,
             pendingRequestCode = 405,
         )
 
         views.setOnClickPendingIntent(R.id.widget_retro_root, openAppPendingIntent(context, 405))
         views.setOnClickPendingIntent(R.id.widget_retro_refresh, refreshPendingIntent(context, 406))
+        views.setOnClickPendingIntent(R.id.widget_retro_stamp, cycleModePendingIntent(context, appWidgetId))
         return views
     }
 
@@ -660,6 +856,7 @@ object ReceiptWidgetUpdater {
 
         val timeColor = if (spec.variant == StyledLayoutVariant.HUD) accent else ink
 
+        val mode = WidgetViewModeStore.getMode(context, appWidgetId)
         val emptyText = if (!snapshot.hasAccess || receipt == null) {
             views.setTextViewText(R.id.ws_meta, "ACCESS REQUIRED")
             views.setTextViewText(R.id.ws_badge, "LOCKED")
@@ -669,64 +866,118 @@ object ReceiptWidgetUpdater {
             views.setTextViewText(R.id.ws_footer, "TAP TO GRANT USAGE ACCESS")
             "TAP TO GRANT ACCESS"
         } else {
+            val capMs = (prefs.dailyBudgetMinutes * 60_000L).coerceAtLeast(60_000L)
+            val isOver = receipt.totalTimeMs > capMs
+            val remainingMs = capMs - receipt.totalTimeMs
+            val ydayMs = snapshot.yesterday?.totalTimeMs ?: 0L
+            val ydayDiff = receipt.totalTimeMs - ydayMs
+            val capLabel = ReceiptFormatters.formatDuration(capMs, prefs.durationFormat, false)
             val dateText = ReceiptFormatters.displayDate(receipt.dateMillis).uppercase(Locale.getDefault())
-            val isOver = receipt.totalTimeMs > prefs.dailyBudgetMinutes * 60_000L
 
-            views.setTextViewText(
-                R.id.ws_meta,
-                when (spec.variant) {
-                    StyledLayoutVariant.HUD -> "CHK ${receipt.checkNumber}"
-                    StyledLayoutVariant.EDITORIAL -> "$dateText · CHK ${receipt.checkNumber}"
-                    StyledLayoutVariant.GLASS -> "$dateText · ${receipt.pickupCount} pickups"
-                },
-            )
-            views.setTextViewText(
-                R.id.ws_badge,
-                when {
-                    receipt.items.isEmpty() -> spec.badgeEmpty
-                    isOver -> spec.badgeOver
-                    else -> spec.badgeUnder
-                },
-            )
-            views.setTextViewText(
-                R.id.ws_total,
-                ReceiptFormatters.formatDuration(receipt.totalTimeMs, prefs.durationFormat, false),
-            )
-            views.setTextColor(R.id.ws_total, if (isOver) alert else ink)
+            when (mode) {
+                WidgetViewMode.TOP_APPS -> {
+                    views.setTextViewText(
+                        R.id.ws_meta,
+                        when (spec.variant) {
+                            StyledLayoutVariant.HUD -> "CHK ${receipt.checkNumber}"
+                            StyledLayoutVariant.EDITORIAL -> "$dateText · CHK ${receipt.checkNumber}"
+                            StyledLayoutVariant.GLASS -> "$dateText · ${receipt.pickupCount} pickups"
+                        },
+                    )
+                    views.setTextViewText(
+                        R.id.ws_badge,
+                        when {
+                            receipt.items.isEmpty() -> "${spec.badgeEmpty} ↻"
+                            isOver -> "${spec.badgeOver} ↻"
+                            else -> "${spec.badgeUnder} ↻"
+                        },
+                    )
+                    views.setTextViewText(
+                        R.id.ws_total,
+                        ReceiptFormatters.formatDuration(receipt.totalTimeMs, prefs.durationFormat, false),
+                    )
+                    views.setTextColor(R.id.ws_total, if (isOver) alert else ink)
 
-            val pct = comparison?.percentDiff
-            if (comparison?.hasBaseline == true && pct != null) {
-                views.setTextViewText(
-                    R.id.ws_delta,
-                    when {
-                        pct > 0 -> "▲ +$pct%"
-                        pct < 0 -> "▼ ${abs(pct)}%"
-                        else -> "= 0%"
-                    },
-                )
-                views.setTextColor(
-                    R.id.ws_delta,
-                    when {
-                        pct > 0 -> alert
-                        pct < 0 -> accent
-                        else -> muted
-                    },
-                )
-            } else {
-                views.setTextViewText(R.id.ws_delta, "${receipt.items.size} apps")
-                views.setTextColor(R.id.ws_delta, muted)
+                    val pct = comparison?.percentDiff
+                    if (comparison?.hasBaseline == true && pct != null) {
+                        views.setTextViewText(
+                            R.id.ws_delta,
+                            when {
+                                pct > 0 -> "▲ +$pct%"
+                                pct < 0 -> "▼ ${abs(pct)}%"
+                                else -> "= 0%"
+                            },
+                        )
+                        views.setTextColor(
+                            R.id.ws_delta,
+                            when {
+                                pct > 0 -> alert
+                                pct < 0 -> accent
+                                else -> muted
+                            },
+                        )
+                    } else {
+                        views.setTextViewText(R.id.ws_delta, "${receipt.items.size} apps")
+                        views.setTextColor(R.id.ws_delta, muted)
+                    }
+                    views.setTextViewText(
+                        R.id.ws_footer,
+                        when (spec.variant) {
+                            StyledLayoutVariant.HUD -> "PKP ${receipt.pickupCount} · CAP $capLabel · TAP BADGE"
+                            StyledLayoutVariant.EDITORIAL -> "DAILY CAP $capLabel · TAP BADGE TO SWITCH"
+                            StyledLayoutVariant.GLASS -> "Daily cap $capLabel · Tap badge to switch"
+                        },
+                    )
+                    spec.emptyRowsText
+                }
+                WidgetViewMode.BUDGET_REMAINING -> {
+                    val capPct = ((receipt.totalTimeMs * 100L) / capMs).toInt()
+                    views.setTextViewText(R.id.ws_meta, "CAP $capLabel · $capPct% USED")
+                    views.setTextViewText(R.id.ws_badge, "BUDGET ↻")
+                    views.setTextViewText(
+                        R.id.ws_total,
+                        ReceiptFormatters.formatDuration(abs(remainingMs), prefs.durationFormat, false),
+                    )
+                    views.setTextColor(R.id.ws_total, if (isOver) alert else accent)
+                    views.setTextViewText(R.id.ws_delta, if (isOver) "OVER CAP" else "LEFT")
+                    views.setTextColor(R.id.ws_delta, if (isOver) alert else accent)
+                    views.setTextViewText(
+                        R.id.ws_footer,
+                        "USED ${ReceiptFormatters.formatDuration(receipt.totalTimeMs, prefs.durationFormat, false)} · TAP BADGE",
+                    )
+                    "No budget details"
+                }
+                WidgetViewMode.YESTERDAY_VS_TODAY -> {
+                    views.setTextViewText(R.id.ws_badge, "VS YDAY ↻")
+                    if (ydayMs > 0L) {
+                        val deltaColor = when {
+                            ydayDiff > 0L -> alert
+                            ydayDiff < 0L -> accent
+                            else -> muted
+                        }
+                        views.setTextViewText(
+                            R.id.ws_meta,
+                            "YDAY ${ReceiptFormatters.formatDuration(ydayMs, prefs.durationFormat, false)}",
+                        )
+                        views.setTextViewText(R.id.ws_total, formatSignedDelta(ydayDiff, prefs.durationFormat))
+                        views.setTextColor(R.id.ws_total, deltaColor)
+                        val pct = ((ydayDiff * 100.0) / ydayMs).toInt()
+                        views.setTextViewText(R.id.ws_delta, if (pct > 0) "+$pct%" else "$pct%")
+                        views.setTextColor(R.id.ws_delta, deltaColor)
+                    } else {
+                        views.setTextViewText(R.id.ws_meta, "NO YESTERDAY DATA")
+                        views.setTextViewText(
+                            R.id.ws_total,
+                            ReceiptFormatters.formatDuration(receipt.totalTimeMs, prefs.durationFormat, false),
+                        )
+                        views.setTextColor(R.id.ws_total, ink)
+                        views.setTextViewText(R.id.ws_delta, "NEW")
+                        views.setTextColor(R.id.ws_delta, muted)
+                    }
+                    views.setTextViewText(R.id.ws_footer, "TODAY VS YESTERDAY · TAP BADGE")
+                    "No comparison data"
+                }
             }
-
-            val capLabel = ReceiptFormatters.formatDuration(prefs.dailyBudgetMinutes * 60_000L, prefs.durationFormat, false)
-            views.setTextViewText(
-                R.id.ws_footer,
-                when (spec.variant) {
-                    StyledLayoutVariant.HUD -> "PKP ${receipt.pickupCount} · CAP $capLabel · ${receipt.items.size} APPS"
-                    StyledLayoutVariant.EDITORIAL -> "DAILY CAP $capLabel · ${receipt.pickupCount} PICKUPS"
-                    StyledLayoutVariant.GLASS -> "Daily cap $capLabel · ${receipt.items.size} apps today"
-                },
-            )
-            spec.emptyRowsText
         }
 
         val reqBase = 500 + look.ordinal * 2
@@ -739,17 +990,20 @@ object ReceiptWidgetUpdater {
             nameColor = ink,
             timeColor = timeColor,
             alertColor = alert,
+            accentColor = accent,
             fontVariant = spec.variant.fontVariant,
             textSizeSp = rowTextSize,
             durationFormat = prefs.durationFormat,
             emptyText = emptyText,
             showList = showList,
             compactLabels = false,
+            viewMode = mode,
             pendingRequestCode = reqBase,
         )
 
         views.setOnClickPendingIntent(R.id.ws_root, openAppPendingIntent(context, reqBase))
         views.setOnClickPendingIntent(R.id.ws_refresh, refreshPendingIntent(context, reqBase + 1))
+        views.setOnClickPendingIntent(R.id.ws_badge, cycleModePendingIntent(context, appWidgetId))
         return views
     }
 
@@ -835,6 +1089,7 @@ object ReceiptWidgetUpdater {
             }
         }
 
+        val mode = WidgetViewModeStore.getMode(context, appWidgetId)
         val emptyText = if (!snapshot.hasAccess || receipt == null) {
             views.setTextViewText(R.id.ws2_total, "—")
             views.setTextColor(R.id.ws2_total, ink)
@@ -842,13 +1097,49 @@ object ReceiptWidgetUpdater {
             "Grant access"
         } else {
             val isOver = receipt.totalTimeMs > capMs
-            views.setTextViewText(
-                R.id.ws2_total,
-                ReceiptFormatters.formatDuration(receipt.totalTimeMs, prefs.durationFormat, false),
-            )
-            views.setTextColor(R.id.ws2_total, if (isOver) alert else ink)
-            views.setTextViewText(R.id.ws2_badge, if (isOver) "OVER" else "$progressPct%")
-            "No activity"
+            val remainingMs = capMs - receipt.totalTimeMs
+            val ydayMs = snapshot.yesterday?.totalTimeMs ?: 0L
+            val ydayDiff = receipt.totalTimeMs - ydayMs
+
+            when (mode) {
+                WidgetViewMode.TOP_APPS -> {
+                    views.setTextViewText(
+                        R.id.ws2_total,
+                        ReceiptFormatters.formatDuration(receipt.totalTimeMs, prefs.durationFormat, false),
+                    )
+                    views.setTextColor(R.id.ws2_total, if (isOver) alert else ink)
+                    views.setTextViewText(R.id.ws2_badge, if (isOver) "OVER ↻" else "$progressPct% ↻")
+                    "No activity"
+                }
+                WidgetViewMode.BUDGET_REMAINING -> {
+                    views.setTextViewText(
+                        R.id.ws2_total,
+                        ReceiptFormatters.formatDuration(abs(remainingMs), prefs.durationFormat, false),
+                    )
+                    views.setTextColor(R.id.ws2_total, if (isOver) alert else accent)
+                    views.setTextViewText(R.id.ws2_badge, if (isOver) "OVER ↻" else "LEFT ↻")
+                    "No budget data"
+                }
+                WidgetViewMode.YESTERDAY_VS_TODAY -> {
+                    if (ydayMs > 0L) {
+                        val deltaColor = when {
+                            ydayDiff > 0L -> alert
+                            ydayDiff < 0L -> accent
+                            else -> ink
+                        }
+                        views.setTextViewText(R.id.ws2_total, formatSignedDelta(ydayDiff, prefs.durationFormat))
+                        views.setTextColor(R.id.ws2_total, deltaColor)
+                    } else {
+                        views.setTextViewText(
+                            R.id.ws2_total,
+                            ReceiptFormatters.formatDuration(receipt.totalTimeMs, prefs.durationFormat, false),
+                        )
+                        views.setTextColor(R.id.ws2_total, ink)
+                    }
+                    views.setTextViewText(R.id.ws2_badge, "YDAY ↻")
+                    "No yday log"
+                }
+            }
         }
 
         val timeColor = if (look == SquareWidgetLook.GAMING) accent else ink
@@ -862,17 +1153,20 @@ object ReceiptWidgetUpdater {
             nameColor = ink,
             timeColor = timeColor,
             alertColor = alert,
+            accentColor = accent,
             fontVariant = look.fontVariant,
             textSizeSp = 10f,
             durationFormat = prefs.durationFormat,
             emptyText = emptyText,
             showList = showList,
             compactLabels = true,
+            viewMode = mode,
             pendingRequestCode = reqBase,
         )
 
         views.setOnClickPendingIntent(R.id.ws2_root, openAppPendingIntent(context, reqBase))
         views.setOnClickPendingIntent(R.id.ws2_refresh, refreshPendingIntent(context, reqBase + 1))
+        views.setOnClickPendingIntent(R.id.ws2_badge, cycleModePendingIntent(context, appWidgetId))
         return views
     }
 
@@ -902,6 +1196,17 @@ object ReceiptWidgetUpdater {
             requestCode,
             Intent(context, TimeCheckReceiptWidgetProvider::class.java).apply {
                 action = ACTION_REFRESH_WIDGETS
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+    private fun cycleModePendingIntent(context: Context, appWidgetId: Int): PendingIntent =
+        PendingIntent.getBroadcast(
+            context,
+            10_000 + appWidgetId,
+            Intent(context, TimeCheckReceiptWidgetProvider::class.java).apply {
+                action = ACTION_CYCLE_WIDGET_MODE
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )

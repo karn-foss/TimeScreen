@@ -33,6 +33,10 @@ open class StyledTimeCheckWidgetProvider(
         }
     }
 
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        WidgetViewModeStore.remove(context, appWidgetIds)
+    }
+
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         if (intent.action == ReceiptWidgetUpdater.ACTION_REFRESH_WIDGETS) {
@@ -66,6 +70,10 @@ open class SquareTimeCheckWidgetProvider(
         runWidgetAsync {
             ReceiptWidgetUpdater.updateSingleSquareWidget(context, look, appWidgetId, newOptions)
         }
+    }
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        WidgetViewModeStore.remove(context, appWidgetIds)
     }
 
     override fun onReceive(context: Context, intent: Intent) {

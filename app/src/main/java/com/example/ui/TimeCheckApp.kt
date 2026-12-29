@@ -247,6 +247,8 @@ fun TimeCheckApp(
                                 onPerAppAlertsToggle = viewModel::setPerAppAlertsEnabled,
                                 onSetAppLimit = viewModel::setPerAppLimit,
                                 onRestorePackage = viewModel::restorePackage,
+                                onExportBackup = viewModel::exportHistoryBackup,
+                                onImportBackup = viewModel::importHistoryBackup,
                                 onOpenUsageSettings = { viewModel.openUsageAccessSettings() },
                             )
                         }

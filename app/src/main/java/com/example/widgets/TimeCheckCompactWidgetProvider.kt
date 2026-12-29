@@ -18,4 +18,8 @@ class TimeCheckCompactWidgetProvider : AppWidgetProvider() {
     ) {
         runWidgetAsync { ReceiptWidgetUpdater.updateSingleWidget(context, appWidgetId, newOptions) }
     }
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        WidgetViewModeStore.remove(context, appWidgetIds)
+    }
 }

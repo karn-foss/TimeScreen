@@ -70,6 +70,7 @@
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.example.action.REFRESH_RECEIPT_WIDGETS" />
+                <action android:name="com.example.action.CYCLE_WIDGET_MODE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

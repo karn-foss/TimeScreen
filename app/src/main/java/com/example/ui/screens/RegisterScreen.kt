@@ -33,6 +33,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Feedback
 import androidx.compose.material.icons.outlined.History
@@ -41,6 +42,7 @@ import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -75,6 +77,7 @@ import androidx.core.content.ContextCompat
 import com.example.BuildConfig
 import com.example.R
 import com.example.data.AppThemeMode
+import com.example.data.BackupFormat
 import com.example.data.DurationFormat
 import com.example.data.ReceiptFormatters
 import com.example.data.ReceiptPreferences
@@ -109,6 +112,8 @@ fun RegisterScreen(
     onPerAppAlertsToggle: (Boolean) -> Unit,
     onSetAppLimit: (String, Int?) -> Unit,
     onRestorePackage: (String) -> Unit,
+    onExportBackup: (Uri, BackupFormat) -> Unit,
+    onImportBackup: (Uri) -> Unit,
     onOpenUsageSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -155,6 +160,21 @@ fun RegisterScreen(
             onPerAppAlertsToggle(false)
             onNotifyMessage(context.getString(R.string.notif_permission_needed))
         }
+    }
+    val exportJsonLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(BackupFormat.JSON.mimeType),
+    ) { uri ->
+        if (uri != null) onExportBackup(uri, BackupFormat.JSON)
+    }
+    val exportCsvLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(BackupFormat.CSV.mimeType),
+    ) { uri ->
+        if (uri != null) onExportBackup(uri, BackupFormat.CSV)
+    }
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) onImportBackup(uri)
     }
 
     TabletopBackground(modifier = modifier) {
@@ -688,6 +708,88 @@ fun RegisterScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.inkFaint,
                         )
+                    }
+                }
+            }
+
+            // Local Backup & Restore Section
+            item {
+                SettingsCard(
+                    title = stringResource(R.string.setting_section_backup),
+                    modifier = Modifier.widthIn(max = 560.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.setting_backup_desc, archivedDaysCount),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.inkMuted,
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                val todayKey = ReceiptFormatters.dateKey(ReceiptFormatters.startOfDay(0))
+                                exportJsonLauncher.launch("timecheck_backup_$todayKey.json")
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("export_json_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Download,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(text = stringResource(R.string.action_export_json))
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val todayKey = ReceiptFormatters.dateKey(ReceiptFormatters.startOfDay(0))
+                                exportCsvLauncher.launch("timecheck_backup_$todayKey.csv")
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("export_csv_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Download,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(text = stringResource(R.string.action_export_csv))
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = {
+                            importBackupLauncher.launch(
+                                arrayOf(
+                                    "application/json",
+                                    "text/csv",
+                                    "text/comma-separated-values",
+                                    "text/plain",
+                                    "*/*",
+                                )
+                            )
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("import_backup_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Upload,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(text = stringResource(R.string.action_import_backup))
                     }
                 }
             }

@@ -20,10 +20,25 @@ class TimeCheckReceiptWidgetProvider : AppWidgetProvider() {
         runWidgetAsync { ReceiptWidgetUpdater.updateSingleWidget(context, appWidgetId, newOptions) }
     }
 
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        WidgetViewModeStore.remove(context, appWidgetIds)
+    }
+
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
-        if (intent.action == ReceiptWidgetUpdater.ACTION_REFRESH_WIDGETS) {
-            runWidgetAsync { ReceiptWidgetUpdater.updateAllWidgets(context) }
+        when (intent.action) {
+            ReceiptWidgetUpdater.ACTION_REFRESH_WIDGETS -> {
+                runWidgetAsync { ReceiptWidgetUpdater.updateAllWidgets(context) }
+            }
+            ReceiptWidgetUpdater.ACTION_CYCLE_WIDGET_MODE -> {
+                val appWidgetId = intent.getIntExtra(
+                    AppWidgetManager.EXTRA_APPWIDGET_ID,
+                    AppWidgetManager.INVALID_APPWIDGET_ID,
+                )
+                if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                    runWidgetAsync { ReceiptWidgetUpdater.cycleWidgetMode(context, appWidgetId) }
+                }
+            }
         }
     }
 }
