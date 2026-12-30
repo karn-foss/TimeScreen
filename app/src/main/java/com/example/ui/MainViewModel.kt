@@ -13,6 +13,7 @@ import com.example.data.AppTab
 import com.example.data.AppThemeMode
 import com.example.data.AppUsageLineItem
 import com.example.data.BackupFormat
+import com.example.data.ClosingStatement
 import com.example.data.DailyReceipt
 import com.example.data.DurationFormat
 import com.example.data.HistoryBackupManager
@@ -33,6 +34,7 @@ import com.example.data.db.TimeCheckDatabase
 import com.example.notifications.AppLimitNotifier
 import com.example.notifications.DailyBillScheduler
 import com.example.notifications.DailyReceiptReceiver
+import com.example.share.ClosingStatementRenderer
 import com.example.share.ReceiptImageRenderer
 import com.example.widgets.ReceiptWidgetUpdater
 import java.util.Calendar
@@ -59,6 +61,7 @@ data class MainUiState(
     val isLoadingReceipt: Boolean = false,
     val isRefreshing: Boolean = false,
     val isSharing: Boolean = false,
+    val isSharingStatement: Boolean = false,
     val printRevision: Int = 0,
     val ledgerFilter: LedgerFilter = LedgerFilter.WEEKLY,
     val ledgerDays: List<LedgerDaySummary> = emptyList(),
@@ -440,6 +443,71 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _snackbarEvents.emit(context.getString(R.string.receipt_share_error))
             } finally {
                 _uiState.update { it.copy(isSharing = false) }
+            }
+        }
+    }
+
+    fun shareClosingStatement() {
+        val filter = _uiState.value.ledgerFilter
+        if (filter == LedgerFilter.YEARLY) return
+        if (_uiState.value.isSharingStatement) return
+        val days = _uiState.value.ledgerDays
+        val activeDays = days.filter { it.totalTimeMs > 0L }
+        val context = getApplication<Application>()
+        if (activeDays.isEmpty()) {
+            viewModelScope.launch {
+                _snackbarEvents.emit(context.getString(R.string.statement_empty_error))
+            }
+            return
+        }
+        val prefs = _uiState.value.preferences
+        val budgetMs = prefs.dailyBudgetMinutes * 60_000L
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSharingStatement = true) }
+            try {
+                val periodDays = filter.days
+                val doubleRangeMap = historyRepo.getSince(periodDays * 2).associateBy { it.dateKey }
+                val prevStartCal = ReceiptFormatters.startOfDay(-(periodDays * 2 - 1))
+                var prevTotalMs = 0L
+                for (i in 0 until periodDays) {
+                    val key = ReceiptFormatters.dateKey(prevStartCal)
+                    prevTotalMs += doubleRangeMap[key]?.totalTimeMs ?: 0L
+                    prevStartCal.add(Calendar.DAY_OF_YEAR, 1)
+                }
+
+                val totalMs = activeDays.sumOf { it.totalTimeMs }
+                val avgMs = totalMs / activeDays.size
+                val onBudgetCount = activeDays.count { it.totalTimeMs <= budgetMs }
+                val totalPickups = activeDays.sumOf { it.pickupCount }
+                val bestDay = activeDays.minByOrNull { it.totalTimeMs }
+                val worstDay = activeDays.maxByOrNull { it.totalTimeMs }
+                val pctDiff = if (prevTotalMs >= 60_000L) {
+                    kotlin.math.round(((totalMs - prevTotalMs).toDouble() / prevTotalMs.toDouble()) * 100.0).toInt()
+                } else null
+                val topApps = usageRepo.loadPeriodTopApps(days = periodDays, preferences = prefs, limit = 5)
+
+                val statement = ClosingStatement(
+                    filter = filter,
+                    startMillis = days.first().dateMillis,
+                    endMillis = days.last().dateMillis,
+                    days = days,
+                    totalTimeMs = totalMs,
+                    activeDays = activeDays.size,
+                    avgPerActiveDayMs = avgMs,
+                    onBudgetDays = onBudgetCount,
+                    totalPickups = totalPickups,
+                    bestDay = bestDay,
+                    worstDay = worstDay,
+                    topApps = topApps,
+                    previousPeriodTotalMs = prevTotalMs,
+                    percentDiffVsPrevious = pctDiff,
+                )
+                val uri = ClosingStatementRenderer.renderAndGetShareUri(context, statement, prefs)
+                ClosingStatementRenderer.launchShareIntent(context, uri, filter)
+            } catch (_: Exception) {
+                _snackbarEvents.emit(context.getString(R.string.statement_share_error))
+            } finally {
+                _uiState.update { it.copy(isSharingStatement = false) }
             }
         }
     }

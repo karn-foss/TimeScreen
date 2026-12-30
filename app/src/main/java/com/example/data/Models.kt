@@ -282,6 +282,155 @@ data class HourlyUsageProfile(
 }
 
 @Immutable
+data class HourlyDayBreakdown(
+    val msByHour: List<Long> = List(24) { 0L },
+    val peakHour: Int? = null,
+    val peakMs: Long = 0L,
+    val lateNightMs: Long = 0L,
+    val longestUnpluggedMs: Long = 0L,
+    val unpluggedStartMs: Long? = null,
+    val unpluggedEndMs: Long? = null,
+) {
+    val hasData: Boolean get() = msByHour.any { it > 0L }
+
+    companion object {
+        fun isLateNightHour(hour: Int): Boolean = hour >= 22 || hour < 4
+
+        fun compute(receipt: DailyReceipt): HourlyDayBreakdown {
+            val allSessions = receipt.items.flatMap { it.sessions }
+            if (allSessions.isEmpty()) return HourlyDayBreakdown()
+
+            val dayStartMs = receipt.dateMillis
+            val dayEndMs = dayStartMs + 86_400_000L
+            val totals = LongArray(24)
+            val hourCal = Calendar.getInstance()
+
+            for (session in allSessions) {
+                var segStart = maxOf(session.startTimeMs, dayStartMs)
+                val segEnd = minOf(session.endTimeMs, dayEndMs)
+                while (segStart < segEnd) {
+                    hourCal.timeInMillis = segStart
+                    val hour = hourCal.get(Calendar.HOUR_OF_DAY).coerceIn(0, 23)
+                    hourCal.set(Calendar.MINUTE, 0)
+                    hourCal.set(Calendar.SECOND, 0)
+                    hourCal.set(Calendar.MILLISECOND, 0)
+                    hourCal.add(Calendar.HOUR_OF_DAY, 1)
+                    val sliceEnd = minOf(segEnd, hourCal.timeInMillis)
+                    val sliceMs = (sliceEnd - segStart).coerceAtLeast(0L)
+                    if (sliceMs > 0L) totals[hour] += sliceMs
+                    segStart = sliceEnd
+                }
+            }
+
+            var peakIdx: Int? = null
+            var peakVal = 0L
+            var lateNight = 0L
+            for (h in 0 until 24) {
+                val v = totals[h]
+                if (v > peakVal) {
+                    peakVal = v
+                    peakIdx = h
+                }
+                if (isLateNightHour(h)) {
+                    lateNight += v
+                }
+            }
+
+            // Merge all active app sessions across the day to find real continuous unplugged stretches
+            val sorted = allSessions
+                .map { maxOf(it.startTimeMs, dayStartMs) to minOf(it.endTimeMs, dayEndMs) }
+                .filter { it.second > it.first }
+                .sortedBy { it.first }
+
+            var bestGapMs = 0L
+            var bestGapStart: Long? = null
+            var bestGapEnd: Long? = null
+
+            if (sorted.isNotEmpty()) {
+                val merged = ArrayList<Pair<Long, Long>>(sorted.size)
+                merged.add(sorted.first())
+                for (i in 1 until sorted.size) {
+                    val prev = merged.last()
+                    val cur = sorted[i]
+                    if (cur.first <= prev.second + 15_000L) {
+                        merged[merged.lastIndex] = prev.first to maxOf(prev.second, cur.second)
+                    } else {
+                        merged.add(cur)
+                    }
+                }
+
+                // Prefer true awake unplugged stretches between consecutive sessions first
+                for (i in 0 until merged.lastIndex) {
+                    val gapStart = merged[i].second
+                    val gapEnd = merged[i + 1].first
+                    val gapMs = gapEnd - gapStart
+                    if (gapMs > bestGapMs) {
+                        bestGapMs = gapMs
+                        bestGapStart = gapStart
+                        bestGapEnd = gapEnd
+                    }
+                }
+
+                // Fallback when there is only 1 merged span in the entire day
+                if (bestGapMs < 60_000L) {
+                    val effectiveEnd = minOf(dayEndMs, System.currentTimeMillis())
+                    val morningGap = merged.first().first - dayStartMs
+                    if (morningGap > bestGapMs) {
+                        bestGapMs = morningGap
+                        bestGapStart = dayStartMs
+                        bestGapEnd = merged.first().first
+                    }
+                    val afterGap = effectiveEnd - merged.last().second
+                    if (afterGap > bestGapMs) {
+                        bestGapMs = afterGap
+                        bestGapStart = merged.last().second
+                        bestGapEnd = effectiveEnd
+                    }
+                }
+            }
+
+            return HourlyDayBreakdown(
+                msByHour = totals.toList(),
+                peakHour = peakIdx,
+                peakMs = peakVal,
+                lateNightMs = lateNight,
+                longestUnpluggedMs = if (bestGapMs >= 60_000L) bestGapMs else 0L,
+                unpluggedStartMs = if (bestGapMs >= 60_000L) bestGapStart else null,
+                unpluggedEndMs = if (bestGapMs >= 60_000L) bestGapEnd else null,
+            )
+        }
+    }
+}
+
+@Immutable
+data class PeriodAppStat(
+    val packageName: String,
+    val appName: String,
+    val totalTimeMs: Long,
+)
+
+@Immutable
+data class ClosingStatement(
+    val filter: LedgerFilter,
+    val startMillis: Long,
+    val endMillis: Long,
+    val days: List<LedgerDaySummary>,
+    val totalTimeMs: Long,
+    val activeDays: Int,
+    val avgPerActiveDayMs: Long,
+    val onBudgetDays: Int,
+    val totalPickups: Int,
+    val bestDay: LedgerDaySummary?,
+    val worstDay: LedgerDaySummary?,
+    val topApps: List<PeriodAppStat>,
+    val previousPeriodTotalMs: Long,
+    val percentDiffVsPrevious: Int?,
+) {
+    val periodDays: Int get() = filter.days
+    val hasPreviousBaseline: Boolean get() = previousPeriodTotalMs >= 60_000L && percentDiffVsPrevious != null
+}
+
+@Immutable
 data class WeekdayUsageStat(
     val dayOfWeek: Int,
     val shortLabel: String,
@@ -513,6 +662,15 @@ object ReceiptFormatters {
 
     fun shortMonthDay(millis: Long): String =
         formatter("MMM d", Locale.getDefault()).format(millis)
+
+    fun statementDateRange(startMillis: Long, endMillis: Long): String {
+        val start = formatter("MMM d", Locale.US).format(startMillis).uppercase(Locale.US)
+        val end = formatter("MMM d, yyyy", Locale.US).format(endMillis).uppercase(Locale.US)
+        return "$start – $end"
+    }
+
+    fun shortClockTime(millis: Long): String =
+        formatter("h:mm a", Locale.getDefault()).format(millis)
 
     fun weekdayShort(dayOfWeek: Int): String {
         val cal = Calendar.getInstance().apply { set(Calendar.DAY_OF_WEEK, dayOfWeek) }

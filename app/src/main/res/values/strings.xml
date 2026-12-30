@@ -283,6 +283,41 @@
     <string name="backup_import_empty">No valid history records found in that file.</string>
     <string name="backup_import_error">Could not read backup file. Choose a valid TimeCheck JSON or CSV.</string>
 
+    <!-- Hourly Usage Breakdown -->
+    <string name="hourly_card_title">24-HOUR BREAKDOWN</string>
+    <string name="hourly_peak_fmt">Peak: %1$s (%2$s)</string>
+    <string name="hourly_unplugged_label">LONGEST UNPLUGGED</string>
+    <string name="hourly_unplugged_none">No gap logged yet</string>
+    <string name="hourly_late_night_label">LATE NIGHT (10P–4A)</string>
+    <string name="hourly_late_night_clear">Clean rest</string>
+    <string name="hourly_late_night_tag">Late-night</string>
+    <string name="hourly_peak_tag">Peak hour</string>
+    <string name="hourly_normal_tag">Active</string>
+    <string name="hourly_chart_desc">24-hour bar chart of screen time usage across the day</string>
+
+    <!-- Closing Statement Summary Receipts -->
+    <string name="action_share_statement">Print Statement</string>
+    <string name="statement_share_chooser">Share Closing Statement</string>
+    <string name="statement_share_error">Could not generate closing statement image.</string>
+    <string name="statement_empty_error">No usage records for this period yet.</string>
+    <string name="statement_subtitle_weekly">WEEKLY CLOSING STATEMENT</string>
+    <string name="statement_subtitle_monthly">MONTHLY CLOSING STATEMENT</string>
+    <string name="statement_top_apps_title">TOP 5 APPS</string>
+    <string name="statement_no_app_detail">Per-app breakdown unavailable for this window.</string>
+    <string name="statement_total_hours">PERIOD TOTAL</string>
+    <string name="statement_daily_avg">DAILY AVG</string>
+    <string name="statement_on_budget">ON BUDGET</string>
+    <string name="statement_best_day">BEST DAY</string>
+    <string name="statement_worst_day">HEAVIEST DAY</string>
+    <string name="statement_pickups">TOTAL PICKUPS</string>
+    <string name="statement_vs_prev_more">▲ +%1$d%% vs prior %2$d days</string>
+    <string name="statement_vs_prev_less">▼ %1$d%% less vs prior %2$d days</string>
+    <string name="statement_vs_prev_same">= Same as prior %1$d days</string>
+    <string name="statement_vs_prev_none">First %1$d-day statement archived</string>
+    <string name="statement_stamp_under">ON BUDGET</string>
+    <string name="statement_stamp_over">OVER TAB</string>
+    <string name="statement_stamp_light">LIGHT PERIOD</string>
+
     <!-- Home Screen Widgets -->
     <string name="widget_compact_label">TimeCheck Ticker</string>
     <string name="widget_compact_desc">Compact daily screen time total with budget status and weekly % delta.</string>

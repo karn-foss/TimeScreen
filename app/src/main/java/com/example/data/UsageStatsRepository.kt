@@ -321,6 +321,61 @@ class UsageStatsRepository(private val context: Context) {
         )
     }
 
+    /**
+     * Aggregates foreground usage per visible app across the last [days] days (used by
+     * Weekly & Monthly Closing Statement summary receipts).
+     */
+    suspend fun loadPeriodTopApps(
+        days: Int,
+        preferences: ReceiptPreferences,
+        limit: Int = 5,
+    ): List<PeriodAppStat> = withContext(Dispatchers.IO) {
+        if (!hasUsageAccess() || usageStatsManager == null || days <= 0) return@withContext emptyList()
+        val excluded = buildExcludedSet(preferences)
+        val launchable = getLaunchablePackages()
+        val visibilityCache = HashMap<String, Boolean>()
+        val aggregated = HashMap<String, Long>()
+
+        for (offset in -(days - 1)..0) {
+            val startCal = ReceiptFormatters.startOfDay(offset)
+            val startMs = startCal.timeInMillis
+            val endMs = ReceiptFormatters.endOfDay(startCal)
+            if (endMs <= startMs) continue
+
+            val dayTotals = HashMap<String, Long>()
+            if (offset >= -9) {
+                val eventResult = queryForegroundSessions(startMs, endMs, excluded)
+                for ((pkg, sessions) in eventResult.sessionsByPackage) {
+                    if (pkg in excluded || !isVisibleApp(pkg, launchable, visibilityCache)) continue
+                    val total = mergeSessions(sessions).sumOf { it.durationMs }
+                    if (total >= 1_000L) dayTotals[pkg] = total
+                }
+            }
+            val bucketStats = queryDailyBucketTotals(startMs, endMs, excluded)
+            for ((pkg, osTotalMs) in bucketStats) {
+                if (pkg in excluded || !isVisibleApp(pkg, launchable, visibilityCache)) continue
+                val existing = dayTotals[pkg]
+                if (existing == null || osTotalMs > existing + 60_000L) {
+                    dayTotals[pkg] = osTotalMs
+                }
+            }
+            for ((pkg, ms) in dayTotals) {
+                aggregated[pkg] = (aggregated[pkg] ?: 0L) + ms
+            }
+        }
+
+        aggregated.entries
+            .sortedByDescending { it.value }
+            .take(limit)
+            .map { (pkg, totalMs) ->
+                PeriodAppStat(
+                    packageName = pkg,
+                    appName = resolveAppLabel(pkg),
+                    totalTimeMs = totalMs,
+                )
+            }
+    }
+
     private fun loadDaySummaryInternal(
         offset: Int,
         excluded: Set<String>,

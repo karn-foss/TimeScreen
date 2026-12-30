@@ -214,6 +214,7 @@ fun TimeCheckApp(
                             AppTab.LEDGER -> LedgerScreen(
                                 hasUsageAccess = state.hasUsageAccess,
                                 isLoading = state.isLoadingLedger,
+                                isSharingStatement = state.isSharingStatement,
                                 selectedFilter = state.ledgerFilter,
                                 days = state.ledgerDays,
                                 months = state.ledgerMonths,
@@ -223,6 +224,7 @@ fun TimeCheckApp(
                                 preferences = state.preferences,
                                 onFilterChange = viewModel::setLedgerFilter,
                                 onOpenDayOffset = viewModel::jumpToDayOffset,
+                                onShareStatement = viewModel::shareClosingStatement,
                                 onGrantAccess = { viewModel.openUsageAccessSettings() },
                             )
 

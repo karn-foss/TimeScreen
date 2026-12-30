@@ -58,11 +58,13 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.AppUsageLineItem
 import com.example.data.DailyReceipt
+import com.example.data.HourlyDayBreakdown
 import com.example.data.OnBudgetStreak
 import com.example.data.ReceiptFormatters
 import com.example.data.ReceiptPreferences
 import com.example.data.UsageHistoryRepository
 import com.example.data.WeekOverWeekComparison
+import com.example.ui.components.HourlyBreakdownCard
 import com.example.ui.components.PermissionCheckCard
 import com.example.ui.components.ReceiptView
 import com.example.ui.components.TabletopBackground
@@ -343,15 +345,31 @@ fun CheckScreen(
                                 },
                                 label = "receipt_feed_animation",
                             ) { _ ->
-                                ReceiptView(
-                                    receipt = receipt,
-                                    preferences = preferences,
-                                    weekComparison = weekComparison,
-                                    onItemClick = onItemClick,
-                                    iconProvider = iconProvider,
+                                val hourlyBreakdown = remember(receipt) {
+                                    HourlyDayBreakdown.compute(receipt)
+                                }
+                                Column(
                                     modifier = Modifier.widthIn(max = 500.dp),
-                                    onBudgetStreak = onBudgetStreak,
-                                )
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                                ) {
+                                    ReceiptView(
+                                        receipt = receipt,
+                                        preferences = preferences,
+                                        weekComparison = weekComparison,
+                                        onItemClick = onItemClick,
+                                        iconProvider = iconProvider,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        onBudgetStreak = onBudgetStreak,
+                                    )
+                                    if (!receipt.isArchivedSummary && hourlyBreakdown.hasData) {
+                                        HourlyBreakdownCard(
+                                            breakdown = hourlyBreakdown,
+                                            durationFormat = preferences.durationFormat,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

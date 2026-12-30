@@ -14,18 +14,23 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -64,6 +69,7 @@ import kotlin.math.abs
 fun LedgerScreen(
     hasUsageAccess: Boolean,
     isLoading: Boolean,
+    isSharingStatement: Boolean,
     selectedFilter: LedgerFilter,
     days: List<LedgerDaySummary>,
     months: List<MonthlyLedgerSummary>,
@@ -73,6 +79,7 @@ fun LedgerScreen(
     preferences: ReceiptPreferences,
     onFilterChange: (LedgerFilter) -> Unit,
     onOpenDayOffset: (Int) -> Unit,
+    onShareStatement: () -> Unit,
     onGrantAccess: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -288,12 +295,52 @@ fun LedgerScreen(
                                 LedgerFilter.MONTHLY -> R.string.ledger_chart_title_monthly
                                 LedgerFilter.YEARLY -> R.string.ledger_chart_title_yearly
                             }
-                            Text(
-                                text = stringResource(chartTitleRes),
-                                style = ReceiptTextStyles.ColumnHeader,
-                                color = palette.inkMuted,
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = stringResource(chartTitleRes),
+                                    style = ReceiptTextStyles.ColumnHeader,
+                                    color = palette.inkMuted,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (selectedFilter != LedgerFilter.YEARLY) {
+                                    TextButton(
+                                        onClick = onShareStatement,
+                                        enabled = !isSharingStatement && activeTotalDays > 0,
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("share_statement_button"),
+                                    ) {
+                                        if (isSharingStatement) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(14.dp),
+                                                strokeWidth = 2.dp,
+                                                color = palette.ink,
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = Icons.Outlined.IosShare,
+                                                contentDescription = null,
+                                                tint = if (activeTotalDays > 0) palette.ink else palette.inkFaint,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = stringResource(R.string.action_share_statement),
+                                            style = ReceiptTextStyles.FooterFinePrint,
+                                            color = if (activeTotalDays > 0) palette.ink else palette.inkFaint,
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
 
                             if (selectedFilter == LedgerFilter.YEARLY) {
                                 YearlyMonthlyBarChart(
