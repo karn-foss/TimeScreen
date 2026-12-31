@@ -79,6 +79,22 @@ enum class AppThemeMode(val id: String) {
     }
 }
 
+enum class AutoBackupSchedule(
+    val id: String,
+    val intervalDays: Int,
+) {
+    OFF("off", 0),
+    DAILY("daily", 1),
+    WEEKLY("weekly", 7),
+    BIWEEKLY("biweekly", 14),
+    MONTHLY("monthly", 30);
+
+    companion object {
+        fun fromId(id: String?): AutoBackupSchedule =
+            entries.firstOrNull { it.id == id } ?: OFF
+    }
+}
+
 @Immutable
 data class ReceiptPreferences(
     val dailyBudgetMinutes: Int = 240,
@@ -95,6 +111,14 @@ data class ReceiptPreferences(
     val hiddenPackages: Set<String> = emptySet(),
     val perAppLimits: Map<String, Int> = emptyMap(),
     val perAppAlertsEnabled: Boolean = true,
+    val frozenDateKeys: Set<String> = emptySet(),
+    val freezeTimerEndMs: Long = 0L,
+    val autoBackupTreeUri: String? = null,
+    val autoBackupFolderLabel: String? = null,
+    val autoBackupSchedule: AutoBackupSchedule = AutoBackupSchedule.OFF,
+    val autoBackupFormat: BackupFormat = BackupFormat.JSON,
+    val lastAutoBackupMs: Long = 0L,
+    val lastAutoBackupStatus: String? = null,
 )
 
 @Immutable
@@ -215,29 +239,50 @@ data class OnBudgetStreak(
     val bestDays: Int = 0,
     val includesToday: Boolean = false,
     val todayExceeded: Boolean = false,
+    val isFrozenToday: Boolean = false,
+    val frozenDaysInCurrentStreak: Int = 0,
+    val totalFrozenDays: Int = 0,
+    val freezesUsedLast7Days: Int = 0,
+    val maxFreezesPerWeek: Int = MAX_FREEZES_PER_WEEK,
 ) {
+    val canFreezeToday: Boolean
+        get() = !isFrozenToday && freezesUsedLast7Days < maxFreezesPerWeek
+
     companion object {
+        const val MAX_FREEZES_PER_WEEK = 2
+
         fun compute(
             recordsByKey: Map<String, Long>,
             todayTotalMs: Long?,
             budgetMs: Long,
+            frozenDateKeys: Set<String> = emptySet(),
             maxLookbackDays: Int = LedgerFilter.YEARLY.days,
         ): OnBudgetStreak {
             if (budgetMs <= 0L) return OnBudgetStreak()
 
             val todayKey = ReceiptFormatters.dateKey(ReceiptFormatters.startOfDay(0))
             val effectiveTodayMs = todayTotalMs ?: recordsByKey[todayKey] ?: 0L
-            val todayExceeded = effectiveTodayMs > budgetMs
-            val includesToday = effectiveTodayMs in 1L..budgetMs
+            val isFrozenToday = todayKey in frozenDateKeys
+            val todayExceeded = !isFrozenToday && effectiveTodayMs > budgetMs
+            val includesToday = isFrozenToday || effectiveTodayMs in 1L..budgetMs
+
+            var freezesLast7 = 0
+            for (d in 0 until 7) {
+                val key = ReceiptFormatters.dateKey(ReceiptFormatters.startOfDay(-d))
+                if (key in frozenDateKeys) freezesLast7++
+            }
 
             var current = 0
+            var frozenInCurrent = 0
             if (!todayExceeded) {
                 var offset = if (includesToday) 0 else -1
                 while (offset >= -(maxLookbackDays - 1)) {
                     val key = ReceiptFormatters.dateKey(ReceiptFormatters.startOfDay(offset))
                     val ms = if (offset == 0) effectiveTodayMs else (recordsByKey[key] ?: 0L)
-                    if (ms in 1L..budgetMs) {
+                    val frozen = key in frozenDateKeys
+                    if (frozen || ms in 1L..budgetMs) {
                         current++
+                        if (frozen) frozenInCurrent++
                         offset--
                     } else {
                         break
@@ -252,7 +297,7 @@ data class OnBudgetStreak(
                 val isToday = i == maxLookbackDays - 1
                 val key = ReceiptFormatters.dateKey(cal)
                 val ms = if (isToday) effectiveTodayMs else (recordsByKey[key] ?: 0L)
-                if (ms in 1L..budgetMs) {
+                if (key in frozenDateKeys || ms in 1L..budgetMs) {
                     run++
                     if (run > best) best = run
                 } else {
@@ -266,6 +311,11 @@ data class OnBudgetStreak(
                 bestDays = best,
                 includesToday = includesToday,
                 todayExceeded = todayExceeded,
+                isFrozenToday = isFrozenToday,
+                frozenDaysInCurrentStreak = frozenInCurrent,
+                totalFrozenDays = frozenDateKeys.size,
+                freezesUsedLast7Days = freezesLast7,
+                maxFreezesPerWeek = MAX_FREEZES_PER_WEEK,
             )
         }
     }
@@ -470,6 +520,7 @@ data class StreakInsights(
             todayFallback: LedgerDaySummary?,
             budgetMs: Long,
             hourlyProfile: HourlyUsageProfile = HourlyUsageProfile(),
+            frozenDateKeys: Set<String> = emptySet(),
         ): StreakInsights {
             val todayCal = ReceiptFormatters.startOfDay(0)
             val todayKey = ReceiptFormatters.dateKey(todayCal)
@@ -524,7 +575,7 @@ data class StreakInsights(
                 val key = ReceiptFormatters.dateKey(cursor)
                 val isToday = key == todayKey
                 val ms = if (isToday) effectiveTodayMs else (totalsByKey[key] ?: 0L)
-                if (budgetMs > 0L && ms in 1L..budgetMs) {
+                if (budgetMs > 0L && (key in frozenDateKeys || ms in 1L..budgetMs)) {
                     if (run == 0) runStartMs = cursor.timeInMillis
                     run++
                     if (run >= best) {
@@ -543,6 +594,7 @@ data class StreakInsights(
                 recordsByKey = totalsByKey,
                 todayTotalMs = effectiveTodayMs,
                 budgetMs = budgetMs,
+                frozenDateKeys = frozenDateKeys,
                 maxLookbackDays = spanDays.coerceAtLeast(LedgerFilter.YEARLY.days),
             ).let { it.copy(bestDays = maxOf(it.bestDays, best)) }
 

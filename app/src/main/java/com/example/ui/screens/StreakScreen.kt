@@ -23,8 +23,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.TrendingDown
 import androidx.compose.material.icons.automirrored.outlined.TrendingUp
+import androidx.compose.material.icons.outlined.AcUnit
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -64,6 +67,7 @@ import com.example.ui.components.TabletopBackground
 import com.example.ui.components.VintageRubberStamp
 import com.example.ui.theme.LocalReceiptPalette
 import com.example.ui.theme.ReceiptTextStyles
+import com.example.ui.theme.frost
 
 @Composable
 fun StreakScreen(
@@ -73,6 +77,7 @@ fun StreakScreen(
     preferences: ReceiptPreferences,
     onBack: () -> Unit,
     onOpenDayMillis: (Long) -> Unit,
+    onOpenFreezeSheet: () -> Unit,
     onGrantAccess: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -154,6 +159,7 @@ fun StreakScreen(
                             budgetMs = budgetMs,
                             capFormatted = capFormatted,
                             durationFormat = preferences.durationFormat,
+                            onOpenFreezeSheet = onOpenFreezeSheet,
                             modifier = Modifier
                                 .widthIn(max = 560.dp)
                                 .testTag("streak_hero_card"),
@@ -211,17 +217,20 @@ private fun StreakHeroReceiptCard(
     budgetMs: Long,
     capFormatted: String,
     durationFormat: DurationFormat,
+    onOpenFreezeSheet: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalReceiptPalette.current
     val streak = insights.streak
     val accent = when {
+        streak.isFrozenToday -> palette.frost
         streak.todayExceeded -> palette.crimson
         streak.currentDays >= 7 -> palette.amber
         streak.currentDays > 0 -> palette.sage
         else -> palette.inkMuted
     }
     val stampText = when {
+        streak.isFrozenToday -> "❄ ${stringResource(R.string.freeze_stamp_today)}"
         streak.todayExceeded -> stringResource(R.string.streak_stamp_reset)
         streak.currentDays == 0 -> stringResource(R.string.receipt_stamp_empty)
         streak.currentDays == 1 -> stringResource(R.string.streak_stamp_single)
@@ -235,6 +244,7 @@ private fun StreakHeroReceiptCard(
     val ratePct = if (insights.totalActiveDays > 0) {
         (insights.onBudgetDays * 100) / insights.totalActiveDays
     } else 0
+    val passesLeft = (streak.maxFreezesPerWeek - streak.freezesUsedLast7Days).coerceAtLeast(0)
 
     ReceiptPaperSheet(modifier = modifier, elevation = 8.dp) {
         Column(
@@ -252,11 +262,12 @@ private fun StreakHeroReceiptCard(
             VintageRubberStamp(
                 text = stampText,
                 color = accent,
-                rotationDegrees = if (streak.todayExceeded) 5f else -5f,
+                rotationDegrees = if (streak.todayExceeded && !streak.isFrozenToday) 5f else -5f,
             )
             Spacer(modifier = Modifier.height(12.dp))
             Text(
                 text = when {
+                    streak.isFrozenToday -> stringResource(R.string.freeze_card_note)
                     streak.todayExceeded -> stringResource(R.string.streak_card_reset, capFormatted)
                     streak.currentDays == 0 -> stringResource(R.string.streak_card_empty, capFormatted)
                     streak.currentDays == 1 -> stringResource(R.string.streak_card_active_single, capFormatted)
@@ -266,7 +277,18 @@ private fun StreakHeroReceiptCard(
                 color = palette.ink,
                 textAlign = TextAlign.Center,
             )
-            if (streak.currentDays > 0 && !streak.includesToday && !streak.todayExceeded) {
+            if (streak.frozenDaysInCurrentStreak > 0) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = stringResource(
+                        R.string.freeze_streak_count_note,
+                        streak.frozenDaysInCurrentStreak,
+                    ),
+                    style = ReceiptTextStyles.FooterFinePrint,
+                    color = palette.frost,
+                    textAlign = TextAlign.Center,
+                )
+            } else if (streak.currentDays > 0 && !streak.includesToday && !streak.todayExceeded) {
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = stringResource(R.string.streak_card_through_yesterday, capFormatted),
@@ -276,7 +298,50 @@ private fun StreakHeroReceiptCard(
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
+            Button(
+                onClick = onOpenFreezeSheet,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (streak.isFrozenToday) palette.frost.copy(alpha = 0.16f) else palette.frost,
+                    contentColor = if (streak.isFrozenToday) palette.frost else palette.paper,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("streak_freeze_open_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.AcUnit,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = stringResource(
+                        when {
+                            streak.isFrozenToday -> R.string.freeze_action_frozen
+                            streak.todayExceeded -> R.string.freeze_action_save
+                            else -> R.string.freeze_action_button
+                        }
+                    ),
+                    style = ReceiptTextStyles.Meta,
+                )
+            }
+            if (!streak.isFrozenToday) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = if (passesLeft > 0) {
+                        stringResource(R.string.freeze_quota_fmt, passesLeft, streak.maxFreezesPerWeek)
+                    } else {
+                        stringResource(R.string.freeze_quota_empty)
+                    },
+                    style = ReceiptTextStyles.FooterFinePrint,
+                    color = palette.inkMuted,
+                    textAlign = TextAlign.Center,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
             ReceiptDoubleDivider()
             Spacer(modifier = Modifier.height(12.dp))
 

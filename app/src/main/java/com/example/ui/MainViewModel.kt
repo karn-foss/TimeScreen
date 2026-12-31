@@ -12,6 +12,9 @@ import com.example.R
 import com.example.data.AppTab
 import com.example.data.AppThemeMode
 import com.example.data.AppUsageLineItem
+import com.example.data.AutoBackupManager
+import com.example.data.AutoBackupResult
+import com.example.data.AutoBackupSchedule
 import com.example.data.BackupFormat
 import com.example.data.ClosingStatement
 import com.example.data.DailyReceipt
@@ -32,6 +35,7 @@ import com.example.data.WeekOverWeekComparison
 import com.example.data.db.DailyUsageRecordEntity
 import com.example.data.db.TimeCheckDatabase
 import com.example.notifications.AppLimitNotifier
+import com.example.notifications.AutoBackupScheduler
 import com.example.notifications.DailyBillScheduler
 import com.example.notifications.DailyReceiptReceiver
 import com.example.share.ClosingStatementRenderer
@@ -56,12 +60,14 @@ data class MainUiState(
     val weekComparison: WeekOverWeekComparison? = null,
     val onBudgetStreak: OnBudgetStreak = OnBudgetStreak(),
     val isStreakPageOpen: Boolean = false,
+    val isFreezeSheetOpen: Boolean = false,
     val streakInsights: StreakInsights? = null,
     val isLoadingInsights: Boolean = false,
     val isLoadingReceipt: Boolean = false,
     val isRefreshing: Boolean = false,
     val isSharing: Boolean = false,
     val isSharingStatement: Boolean = false,
+    val isAutoBackupRunning: Boolean = false,
     val printRevision: Int = 0,
     val ledgerFilter: LedgerFilter = LedgerFilter.WEEKLY,
     val ledgerDays: List<LedgerDaySummary> = emptyList(),
@@ -88,6 +94,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private var lastFilterSig: Pair<Boolean, Set<String>>? = null
     private var lastWidgetSig: String? = null
+    private var lastFrozenSig: Set<String>? = null
     private var lastNotifEnabled: Boolean? = null
     private var latestTodayTotalMs: Long? = null
 
@@ -113,6 +120,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val widgetChanged = prevWidget != null && prevWidget != widgetSig
                 lastWidgetSig = widgetSig
 
+                val prevFrozen = lastFrozenSig
+                val frozenChanged = prevFrozen != null && prevFrozen != prefs.frozenDateKeys
+                lastFrozenSig = prefs.frozenDateKeys
+
                 val budgetChanged = _uiState.value.preferences.dailyBudgetMinutes != prefs.dailyBudgetMinutes
                 _uiState.update { it.copy(preferences = prefs) }
 
@@ -128,8 +139,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     loadReceipt(isManualRefresh = false)
                     loadLedger(syncFromSystem = true)
                     if (_uiState.value.isStreakPageOpen) loadStreakInsights(syncFromSystem = false)
-                } else if (budgetChanged && _uiState.value.hasUsageAccess) {
-                    if (_uiState.value.ledgerFilter == LedgerFilter.YEARLY && _uiState.value.ledgerDays.isNotEmpty()) {
+                } else if ((budgetChanged || frozenChanged) && _uiState.value.hasUsageAccess) {
+                    if (budgetChanged && _uiState.value.ledgerFilter == LedgerFilter.YEARLY && _uiState.value.ledgerDays.isNotEmpty()) {
                         recomputeMonthlySummaries()
                     }
                     refreshStreak()
@@ -170,6 +181,51 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun closeStreakPage() {
         _uiState.update { it.copy(isStreakPageOpen = false) }
+    }
+
+    fun openFreezeSheet() {
+        _uiState.update { it.copy(isFreezeSheetOpen = true) }
+    }
+
+    fun dismissFreezeSheet() {
+        _uiState.update { it.copy(isFreezeSheetOpen = false) }
+    }
+
+    fun startFreezeTimer() {
+        viewModelScope.launch {
+            prefsRepo.setFreezeTimerEndMs(System.currentTimeMillis() + 5L * 60_000L)
+        }
+    }
+
+    fun cancelFreezeTimer() {
+        viewModelScope.launch {
+            prefsRepo.setFreezeTimerEndMs(0L)
+        }
+    }
+
+    fun completeFreezeToday() {
+        val context = getApplication<Application>()
+        viewModelScope.launch {
+            val todayKey = ReceiptFormatters.dateKey(ReceiptFormatters.startOfDay(0))
+            val currentStreak = _uiState.value.onBudgetStreak
+            if (!currentStreak.canFreezeToday) return@launch
+            prefsRepo.freezeDate(todayKey)
+            val updatedFrozen = _uiState.value.preferences.frozenDateKeys + todayKey
+            _uiState.update {
+                it.copy(
+                    preferences = it.preferences.copy(
+                        frozenDateKeys = updatedFrozen,
+                        freezeTimerEndMs = 0L,
+                    ),
+                    isFreezeSheetOpen = false,
+                )
+            }
+            refreshStreak(frozenOverride = updatedFrozen)
+            if (_uiState.value.isStreakPageOpen) {
+                loadStreakInsights(syncFromSystem = false)
+            }
+            _snackbarEvents.emit(context.getString(R.string.freeze_complete_toast))
+        }
     }
 
     fun openDayByMillis(dateMillis: Long) {
@@ -378,6 +434,75 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _snackbarEvents.emit(msg)
             } catch (_: Exception) {
                 _snackbarEvents.emit(context.getString(R.string.backup_import_error))
+            }
+        }
+    }
+
+    fun setAutoBackupFolder(treeUri: Uri) {
+        val context = getApplication<Application>()
+        viewModelScope.launch {
+            try {
+                val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                context.contentResolver.takePersistableUriPermission(treeUri, flags)
+                val label = AutoBackupManager.extractFolderLabel(treeUri)
+                prefsRepo.setAutoBackupDirectory(treeUri.toString(), label)
+                val currentSched = _uiState.value.preferences.autoBackupSchedule
+                if (currentSched != AutoBackupSchedule.OFF) {
+                    AutoBackupScheduler.schedule(context, currentSched)
+                }
+                _snackbarEvents.emit(context.getString(R.string.autobackup_folder_saved, label))
+            } catch (_: Exception) {
+                _snackbarEvents.emit(context.getString(R.string.autobackup_folder_error))
+            }
+        }
+    }
+
+    fun setAutoBackupSchedule(schedule: AutoBackupSchedule) {
+        val context = getApplication<Application>()
+        viewModelScope.launch {
+            prefsRepo.setAutoBackupSchedule(schedule)
+            if (schedule == AutoBackupSchedule.OFF) {
+                AutoBackupScheduler.cancel(context)
+            } else if (!_uiState.value.preferences.autoBackupTreeUri.isNullOrBlank()) {
+                AutoBackupScheduler.schedule(context, schedule)
+            } else {
+                _snackbarEvents.emit(context.getString(R.string.autobackup_need_folder))
+            }
+        }
+    }
+
+    fun setAutoBackupFormat(format: BackupFormat) {
+        viewModelScope.launch { prefsRepo.setAutoBackupFormat(format) }
+    }
+
+    fun runAutoBackupNow() {
+        val context = getApplication<Application>()
+        if (_uiState.value.isAutoBackupRunning) return
+        val prefs = _uiState.value.preferences
+        if (prefs.autoBackupTreeUri.isNullOrBlank()) {
+            viewModelScope.launch {
+                _snackbarEvents.emit(context.getString(R.string.autobackup_need_folder))
+            }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isAutoBackupRunning = true) }
+            try {
+                val now = System.currentTimeMillis()
+                val statusMsg = when (val result = AutoBackupManager.runBackupToDirectory(context, prefs, historyRepo)) {
+                    is AutoBackupResult.Success -> context.getString(
+                        R.string.autobackup_success,
+                        result.count,
+                        result.format.extension.uppercase(),
+                    )
+                    AutoBackupResult.NoFolder -> context.getString(R.string.autobackup_need_folder)
+                    AutoBackupResult.Empty -> context.getString(R.string.autobackup_empty)
+                    is AutoBackupResult.Failure -> context.getString(R.string.autobackup_error)
+                }
+                prefsRepo.recordAutoBackupResult(now, statusMsg)
+                _snackbarEvents.emit(statusMsg)
+            } finally {
+                _uiState.update { it.copy(isAutoBackupRunning = false) }
             }
         }
     }
@@ -626,15 +751,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun refreshStreak(todayTotalMsOverride: Long? = null) {
+    private fun refreshStreak(
+        todayTotalMsOverride: Long? = null,
+        frozenOverride: Set<String>? = null,
+    ) {
         viewModelScope.launch {
-            val budgetMs = _uiState.value.preferences.dailyBudgetMinutes * 60_000L
+            val prefs = _uiState.value.preferences
+            val budgetMs = prefs.dailyBudgetMinutes * 60_000L
             val allRecords = historyRepo.getAll()
             val totalsByKey = allRecords.associate { it.dateKey to it.totalTimeMs }
             val streak = OnBudgetStreak.compute(
                 recordsByKey = totalsByKey,
                 todayTotalMs = todayTotalMsOverride ?: latestTodayTotalMs,
                 budgetMs = budgetMs,
+                frozenDateKeys = frozenOverride ?: prefs.frozenDateKeys,
             )
             _uiState.update { it.copy(onBudgetStreak = streak) }
         }
@@ -685,6 +815,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 todayFallback = todayFallback,
                 budgetMs = budgetMs,
                 hourlyProfile = hourlyProfile,
+                frozenDateKeys = prefs.frozenDateKeys,
             )
             _uiState.update {
                 it.copy(

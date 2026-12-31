@@ -30,14 +30,22 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Feedback
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PrivacyTip
@@ -45,6 +53,7 @@ import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -76,7 +85,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.BuildConfig
 import com.example.R
+import com.example.data.AppChangelog
 import com.example.data.AppThemeMode
+import com.example.data.AutoBackupSchedule
 import com.example.data.BackupFormat
 import com.example.data.DurationFormat
 import com.example.data.ReceiptFormatters
@@ -87,13 +98,17 @@ import com.example.ui.components.ReceiptThemeGrid
 import com.example.ui.components.TabletopBackground
 import com.example.ui.theme.LocalReceiptPalette
 import com.example.ui.theme.ReceiptTextStyles
+import com.example.ui.theme.SpaceMonoFontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun RegisterScreen(
     hasUsageAccess: Boolean,
     archivedDaysCount: Int,
+    isAutoBackupRunning: Boolean,
     preferences: ReceiptPreferences,
     resolveAppLabel: (String) -> String,
     onBudgetChange: (Int) -> Unit,
@@ -114,6 +129,10 @@ fun RegisterScreen(
     onRestorePackage: (String) -> Unit,
     onExportBackup: (Uri, BackupFormat) -> Unit,
     onImportBackup: (Uri) -> Unit,
+    onSetAutoBackupFolder: (Uri) -> Unit,
+    onSetAutoBackupSchedule: (AutoBackupSchedule) -> Unit,
+    onSetAutoBackupFormat: (BackupFormat) -> Unit,
+    onRunAutoBackupNow: () -> Unit,
     onOpenUsageSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -124,6 +143,7 @@ fun RegisterScreen(
     var showLimitsSheet by remember { mutableStateOf(false) }
     var showThemeSheet by remember { mutableStateOf(false) }
     var showFeedbackSheet by remember { mutableStateOf(false) }
+    var showChangelogSheet by remember { mutableStateOf(false) }
 
     val hasNotifPermission = {
         Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
@@ -175,6 +195,11 @@ fun RegisterScreen(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri != null) onImportBackup(uri)
+    }
+    val autoBackupFolderLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree(),
+    ) { uri ->
+        if (uri != null) onSetAutoBackupFolder(uri)
     }
 
     TabletopBackground(modifier = modifier) {
@@ -791,6 +816,179 @@ fun RegisterScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(text = stringResource(R.string.action_import_backup))
                     }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+                    ReceiptDashedDivider(color = palette.rule.copy(alpha = 0.7f))
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // Scheduled Auto-Backup controls
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Backup,
+                            contentDescription = null,
+                            tint = palette.amber,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.autobackup_title),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = palette.ink,
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(palette.paperSubtle, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.FolderOpen,
+                            contentDescription = null,
+                            tint = if (preferences.autoBackupTreeUri != null) palette.sage else palette.inkFaint,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = preferences.autoBackupFolderLabel
+                                    ?: stringResource(R.string.autobackup_folder_none),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (preferences.autoBackupTreeUri != null) palette.ink else palette.inkMuted,
+                                maxLines = 1,
+                            )
+                            Text(
+                                text = if (preferences.lastAutoBackupMs > 0L) {
+                                    stringResource(
+                                        R.string.autobackup_last_fmt,
+                                        ReceiptFormatters.displayDate(preferences.lastAutoBackupMs),
+                                        ReceiptFormatters.shortClockTime(preferences.lastAutoBackupMs),
+                                    )
+                                } else {
+                                    stringResource(R.string.autobackup_never)
+                                },
+                                style = ReceiptTextStyles.FooterFinePrint,
+                                color = palette.inkFaint,
+                            )
+                        }
+                        TextButton(
+                            onClick = { autoBackupFolderLauncher.launch(null) },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("autobackup_folder_button"),
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    if (preferences.autoBackupTreeUri == null) {
+                                        R.string.autobackup_choose_folder
+                                    } else {
+                                        R.string.autobackup_change_folder
+                                    }
+                                ),
+                                color = palette.ink,
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = stringResource(R.string.autobackup_schedule_label),
+                        style = ReceiptTextStyles.FooterFinePrint,
+                        color = palette.inkMuted,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        val schedules = listOf(
+                            AutoBackupSchedule.OFF to R.string.autobackup_sched_off,
+                            AutoBackupSchedule.DAILY to R.string.autobackup_sched_daily,
+                            AutoBackupSchedule.WEEKLY to R.string.autobackup_sched_weekly,
+                            AutoBackupSchedule.BIWEEKLY to R.string.autobackup_sched_biweekly,
+                            AutoBackupSchedule.MONTHLY to R.string.autobackup_sched_monthly,
+                        )
+                        schedules.forEach { (sched, labelRes) ->
+                            val selected = preferences.autoBackupSchedule == sched
+                            FilterChip(
+                                selected = selected,
+                                onClick = { onSetAutoBackupSchedule(sched) },
+                                label = { Text(stringResource(labelRes)) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = palette.ink,
+                                    selectedLabelColor = palette.paper,
+                                ),
+                                modifier = Modifier.testTag("autobackup_sched_${sched.id}"),
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.autobackup_format_label),
+                                style = ReceiptTextStyles.FooterFinePrint,
+                                color = palette.inkMuted,
+                            )
+                            BackupFormat.entries.forEach { fmt ->
+                                val selected = preferences.autoBackupFormat == fmt
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { onSetAutoBackupFormat(fmt) },
+                                    label = { Text(fmt.extension.uppercase()) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = palette.sage,
+                                        selectedLabelColor = palette.paper,
+                                    ),
+                                    modifier = Modifier.testTag("autobackup_fmt_${fmt.extension}"),
+                                )
+                            }
+                        }
+                        Button(
+                            onClick = onRunAutoBackupNow,
+                            enabled = !isAutoBackupRunning && preferences.autoBackupTreeUri != null,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = palette.ink,
+                                contentColor = palette.paper,
+                            ),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("autobackup_run_now_button"),
+                        ) {
+                            if (isAutoBackupRunning) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = palette.paper,
+                                )
+                            } else {
+                                Text(text = stringResource(R.string.autobackup_run_now))
+                            }
+                        }
+                    }
+                    if (!preferences.lastAutoBackupStatus.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = preferences.lastAutoBackupStatus,
+                            style = ReceiptTextStyles.FooterFinePrint,
+                            color = palette.inkMuted,
+                        )
+                    }
                 }
             }
 
@@ -834,12 +1032,106 @@ fun RegisterScreen(
                             tint = palette.inkFaint,
                         )
                     }
-                    Spacer(modifier = Modifier.height(6.dp))
+                }
+            }
+
+            // Prominent Version & Changelog Card
+            item {
+                val latestRelease = AppChangelog.latest
+                SettingsCard(
+                    title = stringResource(R.string.setting_section_version),
+                    modifier = Modifier
+                        .widthIn(max = 560.dp)
+                        .testTag("version_changelog_card"),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = palette.ink,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.version_badge_fmt, BuildConfig.VERSION_NAME),
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontFamily = SpaceMonoFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.8.sp,
+                                ),
+                                color = palette.paper,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "TimeCheck",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = palette.ink,
+                            )
+                            Text(
+                                text = stringResource(R.string.version_build_fmt, BuildConfig.VERSION_CODE),
+                                style = ReceiptTextStyles.FooterFinePrint,
+                                color = palette.inkMuted,
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = palette.sage.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, palette.sage.copy(alpha = 0.45f)),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.changelog_latest_pill),
+                                style = ReceiptTextStyles.FooterFinePrint.copy(fontWeight = FontWeight.Bold),
+                                color = palette.sage,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
                     Text(
-                        text = stringResource(R.string.setting_version_label, BuildConfig.VERSION_NAME),
-                        style = ReceiptTextStyles.FooterFinePrint,
-                        color = palette.inkFaint,
+                        text = stringResource(R.string.version_whats_new),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = palette.ink,
                     )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    latestRelease.highlights.take(3).forEach { note ->
+                        Row(
+                            modifier = Modifier.padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = "•",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.amber,
+                            )
+                            Text(
+                                text = note,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.inkMuted,
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+                    OutlinedButton(
+                        onClick = { showChangelogSheet = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("view_changelog_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.NewReleases,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(text = stringResource(R.string.action_view_changelog))
+                    }
                 }
             }
 
@@ -1156,6 +1448,121 @@ fun RegisterScreen(
                         .testTag("send_feedback_button"),
                 ) {
                     Text(stringResource(R.string.feedback_send_button))
+                }
+            }
+        }
+    }
+
+    if (showChangelogSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showChangelogSheet = false },
+            containerColor = palette.paper,
+            contentColor = palette.ink,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .padding(horizontal = 22.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.NewReleases,
+                        contentDescription = null,
+                        tint = palette.amber,
+                        modifier = Modifier.size(22.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.changelog_sheet_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = palette.ink,
+                    )
+                }
+
+                AppChangelog.releases.forEachIndexed { index, release ->
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        color = palette.paperSubtle,
+                        border = BorderStroke(
+                            1.dp,
+                            if (index == 0) palette.sage.copy(alpha = 0.55f) else palette.rule,
+                        ),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.version_badge_fmt, release.versionName),
+                                        style = MaterialTheme.typography.titleSmall.copy(
+                                            fontFamily = SpaceMonoFontFamily,
+                                            fontWeight = FontWeight.Bold,
+                                        ),
+                                        color = palette.ink,
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.version_build_fmt, release.versionCode),
+                                        style = ReceiptTextStyles.FooterFinePrint,
+                                        color = palette.inkFaint,
+                                    )
+                                }
+                                if (index == 0) {
+                                    Surface(
+                                        shape = RoundedCornerShape(5.dp),
+                                        color = palette.sage.copy(alpha = 0.16f),
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.changelog_latest_pill),
+                                            style = ReceiptTextStyles.FooterFinePrint.copy(fontWeight = FontWeight.Bold),
+                                            color = palette.sage,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        )
+                                    }
+                                } else {
+                                    Text(
+                                        text = release.dateLabel,
+                                        style = ReceiptTextStyles.FooterFinePrint,
+                                        color = palette.inkMuted,
+                                    )
+                                }
+                            }
+                            release.highlights.forEach { bullet ->
+                                Row(
+                                    verticalAlignment = Alignment.Top,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(
+                                        text = "•",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (index == 0) palette.sage else palette.amber,
+                                    )
+                                    Text(
+                                        text = bullet,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.ink,
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

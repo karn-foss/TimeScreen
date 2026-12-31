@@ -44,6 +44,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".notifications.AutoBackupReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".notifications.BootRescheduleReceiver"
             android:exported="true">
             <intent-filter>

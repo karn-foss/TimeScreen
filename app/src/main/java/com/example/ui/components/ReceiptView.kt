@@ -23,10 +23,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AcUnit
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +63,7 @@ import com.example.data.UsageCourse
 import com.example.data.WeekOverWeekComparison
 import com.example.ui.theme.LocalReceiptPalette
 import com.example.ui.theme.ReceiptTextStyles
+import com.example.ui.theme.frost
 import java.util.Locale
 import kotlin.math.abs
 
@@ -75,6 +78,7 @@ fun ReceiptView(
     iconProvider: (String) -> ImageBitmap?,
     modifier: Modifier = Modifier,
     onBudgetStreak: OnBudgetStreak = OnBudgetStreak(),
+    onOpenFreezeSheet: (() -> Unit)? = null,
 ) {
     val palette = LocalReceiptPalette.current
     val (mainItems, quickPeeks) = remember(receipt.items, preferences.bundleQuickPeeks) {
@@ -480,7 +484,24 @@ fun ReceiptView(
             val isTodayReceipt = remember(receipt.dateKey) {
                 receipt.dateKey == ReceiptFormatters.dateKey(ReceiptFormatters.startOfDay(0))
             }
-            if (isTodayReceipt && !isOverBudget && onBudgetStreak.currentDays > 0) {
+            if (isTodayReceipt && onBudgetStreak.isFrozenToday) {
+                Spacer(modifier = Modifier.height(10.dp))
+                val frozenLabel = if (onBudgetStreak.currentDays > 0) {
+                    "${stringResource(R.string.freeze_badge_label)} · ${onBudgetStreak.currentDays}D"
+                } else {
+                    stringResource(R.string.freeze_stamp_today)
+                }
+                val bestLabel = if (onBudgetStreak.bestDays > onBudgetStreak.currentDays) {
+                    stringResource(R.string.streak_stamp_best, onBudgetStreak.bestDays)
+                } else null
+                StampedStreakBadge(
+                    streakLabel = frozenLabel,
+                    bestLabel = bestLabel,
+                    color = palette.frost,
+                    symbol = "❄",
+                    modifier = Modifier.testTag("receipt_streak_frozen_badge"),
+                )
+            } else if (isTodayReceipt && !isOverBudget && onBudgetStreak.currentDays > 0) {
                 Spacer(modifier = Modifier.height(10.dp))
                 val streakColor = if (onBudgetStreak.currentDays >= 7) palette.amber else palette.sage
                 val streakLabel = if (onBudgetStreak.currentDays == 1) {
@@ -497,6 +518,30 @@ fun ReceiptView(
                     color = streakColor,
                     modifier = Modifier.testTag("receipt_streak_badge"),
                 )
+            }
+            if (isTodayReceipt && onBudgetStreak.canFreezeToday && (isOverBudget || onBudgetStreak.currentDays > 0) && onOpenFreezeSheet != null) {
+                Spacer(modifier = Modifier.height(6.dp))
+                TextButton(
+                    onClick = onOpenFreezeSheet,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("receipt_save_streak_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.AcUnit,
+                        contentDescription = null,
+                        tint = palette.frost,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(
+                            if (isOverBudget) R.string.freeze_action_save else R.string.freeze_action_button
+                        ),
+                        style = ReceiptTextStyles.FooterFinePrint,
+                        color = palette.frost,
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(20.dp))

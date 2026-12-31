@@ -44,6 +44,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
 import com.example.data.AppTab
 import com.example.ui.components.SessionDetailSheet
+import com.example.ui.components.StreakFreezeSheet
 import com.example.ui.screens.CheckScreen
 import com.example.ui.screens.LedgerScreen
 import com.example.ui.screens.RegisterScreen
@@ -184,6 +185,7 @@ fun TimeCheckApp(
                                 preferences = state.preferences,
                                 onBack = viewModel::closeStreakPage,
                                 onOpenDayMillis = viewModel::openDayByMillis,
+                                onOpenFreezeSheet = viewModel::openFreezeSheet,
                                 onGrantAccess = { viewModel.openUsageAccessSettings() },
                             )
                         } else when (state.selectedTab) {
@@ -207,6 +209,7 @@ fun TimeCheckApp(
                                 onToggleGroupByCourse = viewModel::setGroupByCourse,
                                 onToggleBundlePeeks = viewModel::setBundleQuickPeeks,
                                 onOpenStreakPage = viewModel::openStreakPage,
+                                onOpenFreezeSheet = viewModel::openFreezeSheet,
                                 onItemClick = viewModel::openDetailItem,
                                 iconProvider = viewModel::getAppIconBitmap,
                             )
@@ -225,12 +228,14 @@ fun TimeCheckApp(
                                 onFilterChange = viewModel::setLedgerFilter,
                                 onOpenDayOffset = viewModel::jumpToDayOffset,
                                 onShareStatement = viewModel::shareClosingStatement,
+                                onOpenFreezeSheet = viewModel::openFreezeSheet,
                                 onGrantAccess = { viewModel.openUsageAccessSettings() },
                             )
 
                             AppTab.REGISTER -> RegisterScreen(
                                 hasUsageAccess = state.hasUsageAccess,
                                 archivedDaysCount = state.archivedDaysCount,
+                                isAutoBackupRunning = state.isAutoBackupRunning,
                                 preferences = state.preferences,
                                 resolveAppLabel = viewModel::resolveAppLabel,
                                 onBudgetChange = viewModel::setDailyBudgetMinutes,
@@ -251,6 +256,10 @@ fun TimeCheckApp(
                                 onRestorePackage = viewModel::restorePackage,
                                 onExportBackup = viewModel::exportHistoryBackup,
                                 onImportBackup = viewModel::importHistoryBackup,
+                                onSetAutoBackupFolder = viewModel::setAutoBackupFolder,
+                                onSetAutoBackupSchedule = viewModel::setAutoBackupSchedule,
+                                onSetAutoBackupFormat = viewModel::setAutoBackupFormat,
+                                onRunAutoBackupNow = viewModel::runAutoBackupNow,
                                 onOpenUsageSettings = { viewModel.openUsageAccessSettings() },
                             )
                         }
@@ -268,6 +277,17 @@ fun TimeCheckApp(
                     onDismiss = viewModel::dismissDetailItem,
                     onSetAppLimit = viewModel::setPerAppLimit,
                     onHideApp = viewModel::hidePackage,
+                )
+            }
+
+            if (state.isFreezeSheetOpen) {
+                StreakFreezeSheet(
+                    streak = state.onBudgetStreak,
+                    freezeTimerEndMs = state.preferences.freezeTimerEndMs,
+                    onStartTimer = viewModel::startFreezeTimer,
+                    onCancelTimer = viewModel::cancelFreezeTimer,
+                    onCompleteFreeze = viewModel::completeFreezeToday,
+                    onDismiss = viewModel::dismissFreezeSheet,
                 )
             }
         }

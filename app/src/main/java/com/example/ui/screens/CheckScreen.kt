@@ -29,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.outlined.AcUnit
 import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.Refresh
@@ -70,6 +71,7 @@ import com.example.ui.components.ReceiptView
 import com.example.ui.components.TabletopBackground
 import com.example.ui.theme.LocalReceiptPalette
 import com.example.ui.theme.ReceiptTextStyles
+import com.example.ui.theme.frost
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -93,6 +95,7 @@ fun CheckScreen(
     onToggleGroupByCourse: (Boolean) -> Unit,
     onToggleBundlePeeks: (Boolean) -> Unit,
     onOpenStreakPage: () -> Unit,
+    onOpenFreezeSheet: () -> Unit,
     onItemClick: (AppUsageLineItem) -> Unit,
     iconProvider: (String) -> ImageBitmap?,
     modifier: Modifier = Modifier,
@@ -175,19 +178,28 @@ fun CheckScreen(
                 Spacer(modifier = Modifier.width(4.dp))
 
                 val streakActive = onBudgetStreak.currentDays > 0
+                val streakFrozen = onBudgetStreak.isFrozenToday
                 val streakTint = when {
+                    streakFrozen -> palette.frost
                     onBudgetStreak.todayExceeded -> palette.crimson
                     onBudgetStreak.currentDays >= 7 -> palette.amber
                     streakActive -> palette.sage
                     else -> palette.ink
+                }
+                val streakIcon = when {
+                    streakFrozen -> Icons.Outlined.AcUnit
+                    streakActive -> Icons.Filled.LocalFireDepartment
+                    else -> Icons.Outlined.LocalFireDepartment
                 }
                 IconButton(
                     onClick = onOpenStreakPage,
                     modifier = Modifier.testTag("open_streak_page_button"),
                 ) {
                     Icon(
-                        imageVector = if (streakActive) Icons.Filled.LocalFireDepartment else Icons.Outlined.LocalFireDepartment,
-                        contentDescription = stringResource(R.string.action_open_streaks),
+                        imageVector = streakIcon,
+                        contentDescription = stringResource(
+                            if (streakFrozen) R.string.freeze_stamp_today else R.string.action_open_streaks
+                        ),
                         tint = streakTint,
                     )
                 }
@@ -361,6 +373,7 @@ fun CheckScreen(
                                         iconProvider = iconProvider,
                                         modifier = Modifier.fillMaxWidth(),
                                         onBudgetStreak = onBudgetStreak,
+                                        onOpenFreezeSheet = onOpenFreezeSheet,
                                     )
                                     if (!receipt.isArchivedSummary && hourlyBreakdown.hasData) {
                                         HourlyBreakdownCard(

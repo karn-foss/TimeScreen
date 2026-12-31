@@ -14,6 +14,11 @@ val CrimsonStamp = Color(0xFFB32D22)
 val CrimsonStampLight = Color(0xFFEC746A)
 val AmberAccent = Color(0xFFA86716)
 val AmberAccentLight = Color(0xFFE0A452)
+val FrostStamp = Color(0xFF1F6FA8)
+val FrostStampLight = Color(0xFF79C2F5)
+
+val ReceiptPalette.frost: Color
+    get() = if (isPaperDark) FrostStampLight else FrostStamp
 
 @Immutable
 data class ReceiptPalette(

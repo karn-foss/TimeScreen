@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -35,6 +36,14 @@ class PreferencesRepository(private val context: Context) {
         val PER_APP_LIMITS = stringSetPreferencesKey("per_app_limits")
         val PER_APP_ALERTS_ENABLED = booleanPreferencesKey("per_app_alerts_enabled")
         val NOTIFIED_LIMIT_KEYS = stringSetPreferencesKey("notified_limit_keys")
+        val FROZEN_DATE_KEYS = stringSetPreferencesKey("frozen_date_keys")
+        val FREEZE_TIMER_END_MS = longPreferencesKey("freeze_timer_end_ms")
+        val AUTO_BACKUP_TREE_URI = stringPreferencesKey("auto_backup_tree_uri")
+        val AUTO_BACKUP_FOLDER_LABEL = stringPreferencesKey("auto_backup_folder_label")
+        val AUTO_BACKUP_SCHEDULE = stringPreferencesKey("auto_backup_schedule")
+        val AUTO_BACKUP_FORMAT = stringPreferencesKey("auto_backup_format")
+        val LAST_AUTO_BACKUP_MS = longPreferencesKey("last_auto_backup_ms")
+        val LAST_AUTO_BACKUP_STATUS = stringPreferencesKey("last_auto_backup_status")
     }
 
     val preferencesFlow: Flow<ReceiptPreferences> = context.receiptDataStore.data.map { prefs ->
@@ -53,6 +62,18 @@ class PreferencesRepository(private val context: Context) {
             hiddenPackages = prefs[Keys.HIDDEN_PACKAGES] ?: emptySet(),
             perAppLimits = decodeLimits(prefs[Keys.PER_APP_LIMITS]),
             perAppAlertsEnabled = prefs[Keys.PER_APP_ALERTS_ENABLED] ?: true,
+            frozenDateKeys = prefs[Keys.FROZEN_DATE_KEYS] ?: emptySet(),
+            freezeTimerEndMs = prefs[Keys.FREEZE_TIMER_END_MS] ?: 0L,
+            autoBackupTreeUri = prefs[Keys.AUTO_BACKUP_TREE_URI]?.takeIf { it.isNotBlank() },
+            autoBackupFolderLabel = prefs[Keys.AUTO_BACKUP_FOLDER_LABEL]?.takeIf { it.isNotBlank() },
+            autoBackupSchedule = AutoBackupSchedule.fromId(prefs[Keys.AUTO_BACKUP_SCHEDULE]),
+            autoBackupFormat = if (prefs[Keys.AUTO_BACKUP_FORMAT] == BackupFormat.CSV.extension) {
+                BackupFormat.CSV
+            } else {
+                BackupFormat.JSON
+            },
+            lastAutoBackupMs = prefs[Keys.LAST_AUTO_BACKUP_MS] ?: 0L,
+            lastAutoBackupStatus = prefs[Keys.LAST_AUTO_BACKUP_STATUS]?.takeIf { it.isNotBlank() },
         )
     }
 
@@ -150,6 +171,54 @@ class PreferencesRepository(private val context: Context) {
             val cleaned = existing.filterTo(mutableSetOf()) { it.startsWith(prefix) }
             cleaned.add("$prefix$packageName")
             prefs[Keys.NOTIFIED_LIMIT_KEYS] = cleaned
+        }
+    }
+
+    suspend fun freezeDate(dateKey: String) {
+        val cutoffKey = ReceiptFormatters.dateKey(ReceiptFormatters.startOfDay(-(UsageHistoryRepository.MAX_HISTORY_DAYS - 1)))
+        context.receiptDataStore.edit { prefs ->
+            val current = prefs[Keys.FROZEN_DATE_KEYS].orEmpty()
+                .filterTo(mutableSetOf()) { it >= cutoffKey }
+            current.add(dateKey)
+            prefs[Keys.FROZEN_DATE_KEYS] = current
+            prefs[Keys.FREEZE_TIMER_END_MS] = 0L
+        }
+    }
+
+    suspend fun setFreezeTimerEndMs(endMs: Long) {
+        context.receiptDataStore.edit { it[Keys.FREEZE_TIMER_END_MS] = endMs.coerceAtLeast(0L) }
+    }
+
+    suspend fun setAutoBackupDirectory(treeUri: String?, folderLabel: String?) {
+        context.receiptDataStore.edit { prefs ->
+            if (treeUri.isNullOrBlank()) {
+                prefs.remove(Keys.AUTO_BACKUP_TREE_URI)
+                prefs.remove(Keys.AUTO_BACKUP_FOLDER_LABEL)
+            } else {
+                prefs[Keys.AUTO_BACKUP_TREE_URI] = treeUri
+                if (!folderLabel.isNullOrBlank()) {
+                    prefs[Keys.AUTO_BACKUP_FOLDER_LABEL] = folderLabel
+                }
+            }
+        }
+    }
+
+    suspend fun setAutoBackupSchedule(schedule: AutoBackupSchedule) {
+        context.receiptDataStore.edit { it[Keys.AUTO_BACKUP_SCHEDULE] = schedule.id }
+    }
+
+    suspend fun setAutoBackupFormat(format: BackupFormat) {
+        context.receiptDataStore.edit { it[Keys.AUTO_BACKUP_FORMAT] = format.extension }
+    }
+
+    suspend fun recordAutoBackupResult(timestampMs: Long, status: String?) {
+        context.receiptDataStore.edit { prefs ->
+            if (timestampMs > 0L) prefs[Keys.LAST_AUTO_BACKUP_MS] = timestampMs
+            if (status.isNullOrBlank()) {
+                prefs.remove(Keys.LAST_AUTO_BACKUP_STATUS)
+            } else {
+                prefs[Keys.LAST_AUTO_BACKUP_STATUS] = status
+            }
         }
     }
 

@@ -318,6 +318,67 @@
     <string name="statement_stamp_over">OVER TAB</string>
     <string name="statement_stamp_light">LIGHT PERIOD</string>
 
+    <!-- Auto-Backup Schedule -->
+    <string name="autobackup_title">Scheduled Auto-Backup</string>
+    <string name="autobackup_folder_none">No folder selected</string>
+    <string name="autobackup_choose_folder">Choose Folder</string>
+    <string name="autobackup_change_folder">Change</string>
+    <string name="autobackup_schedule_label">Schedule</string>
+    <string name="autobackup_sched_off">Off</string>
+    <string name="autobackup_sched_daily">Daily</string>
+    <string name="autobackup_sched_weekly">Weekly</string>
+    <string name="autobackup_sched_biweekly">Bi-Weekly</string>
+    <string name="autobackup_sched_monthly">Monthly</string>
+    <string name="autobackup_format_label">Format</string>
+    <string name="autobackup_run_now">Back Up Now</string>
+    <string name="autobackup_last_fmt">Last: %1$s · %2$s</string>
+    <string name="autobackup_never">Not run yet</string>
+    <string name="autobackup_folder_saved">Auto-backup folder set: %1$s</string>
+    <string name="autobackup_folder_error">Could not save folder permission.</string>
+    <string name="autobackup_need_folder">Choose a backup folder first.</string>
+    <string name="autobackup_success">Auto-backup saved %1$d days (%2$s).</string>
+    <string name="autobackup_error">Auto-backup failed. Check folder access.</string>
+    <string name="autobackup_empty">No saved history days to back up yet.</string>
+
+    <!-- Streak Freeze Challenge -->
+    <string name="freeze_badge_label">FROZEN</string>
+    <string name="freeze_stamp_today">STREAK FROZEN</string>
+    <string name="freeze_card_note">Today is frozen — streak saved without breaking</string>
+    <string name="freeze_streak_count_note">%1$d frozen day(s) in current streak</string>
+    <string name="freeze_action_button">Freeze Streak</string>
+    <string name="freeze_action_save">Save Streak</string>
+    <string name="freeze_action_frozen">Frozen Today</string>
+    <string name="freeze_sheet_title">Cold Check · Streak Freeze</string>
+    <string name="freeze_sheet_subtitle">Complete one short reset task to freeze today and keep your streak unbroken.</string>
+    <string name="freeze_quota_fmt">%1$d / %2$d passes left this week</string>
+    <string name="freeze_quota_empty">Weekly freeze passes used. Resets as older freezes pass 7 days.</string>
+    <string name="freeze_tab_breath">60s Breath</string>
+    <string name="freeze_tab_pause">5m Pause</string>
+    <string name="freeze_tab_reflect">Check-In</string>
+    <string name="freeze_breath_start">Start Box Breathing</string>
+    <string name="freeze_breath_inhale">Inhale slowly…</string>
+    <string name="freeze_breath_hold">Hold gently…</string>
+    <string name="freeze_breath_exhale">Exhale completely…</string>
+    <string name="freeze_breath_cycle_fmt">Cycle %1$d / %2$d</string>
+    <string name="freeze_breath_ready">Ready for 4 calm cycles (~64 sec)</string>
+    <string name="freeze_pause_desc">Put your phone down for 5 minutes. You can lock the screen or leave this app — the timer keeps running.</string>
+    <string name="freeze_pause_start">Start 5-Min Unplugged Pause</string>
+    <string name="freeze_pause_cancel">Cancel Timer</string>
+    <string name="freeze_pause_claim">Claim Freeze Stamp</string>
+    <string name="freeze_reflect_prompt">What pushed your screen time today?</string>
+    <string name="freeze_reflect_hint">Write 1 short intention for tomorrow (min 12 chars)…</string>
+    <string name="freeze_reflect_submit">Stamp Freeze Pass</string>
+    <string name="freeze_complete_toast">Cold Check stamped! Today is frozen and your streak is safe.</string>
+
+    <!-- Prominent Version & Changelog -->
+    <string name="setting_section_version">VERSION &amp; CHANGELOG</string>
+    <string name="version_badge_fmt">v%1$s</string>
+    <string name="version_build_fmt">Build %1$d</string>
+    <string name="version_whats_new">What\'s new in this release</string>
+    <string name="action_view_changelog">View Full Changelog</string>
+    <string name="changelog_sheet_title">TimeCheck Changelog</string>
+    <string name="changelog_latest_pill">LATEST</string>
+
     <!-- Home Screen Widgets -->
     <string name="widget_compact_label">TimeCheck Ticker</string>
     <string name="widget_compact_desc">Compact daily screen time total with budget status and weekly % delta.</string>

@@ -279,6 +279,7 @@ fun StampedStreakBadge(
     color: Color,
     modifier: Modifier = Modifier,
     rotationDegrees: Float = 3f,
+    symbol: String = "★",
 ) {
     val outerShape = RoundedCornerShape(10.dp)
     val innerShape = RoundedCornerShape(8.dp)
@@ -297,7 +298,7 @@ fun StampedStreakBadge(
             horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = "★ $streakLabel",
+                text = "$symbol $streakLabel",
                 style = ReceiptTextStyles.CourseHeader,
                 color = color.copy(alpha = 0.95f),
             )
