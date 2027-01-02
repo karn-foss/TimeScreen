@@ -251,6 +251,30 @@ fun CheckScreen(
                     )
                 }
             } else {
+                if (preferences.userName.isNotBlank()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp)
+                            .padding(top = 4.dp, bottom = 6.dp)
+                            .testTag("home_user_greeting"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.home_greeting_fmt, preferences.userName),
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = palette.ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = stringResource(R.string.home_greeting_sub),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.inkMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
                 // Quick Filter Chips
                 Row(
                     modifier = Modifier

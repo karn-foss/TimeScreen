@@ -148,6 +148,22 @@ fun ReceiptView(
                     color = palette.ink,
                 )
             }
+            if (preferences.userName.isNotBlank()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Start,
+                ) {
+                    Text(
+                        text = "${stringResource(R.string.receipt_guest_label)}: ${preferences.userName.uppercase(Locale.getDefault())}",
+                        style = ReceiptTextStyles.LineItemBold,
+                        color = palette.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("receipt_guest_name"),
+                    )
+                }
+            }
             Spacer(modifier = Modifier.height(4.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),

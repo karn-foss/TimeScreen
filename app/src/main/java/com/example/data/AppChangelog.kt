@@ -13,9 +13,20 @@ data class ChangelogRelease(
 object AppChangelog {
     val releases: List<ChangelogRelease> = listOf(
         ChangelogRelease(
+            versionName = "1.1.0",
+            versionCode = 11,
+            dateLabel = "Latest Release",
+            highlights = listOf(
+                "First-install privacy pledge highlighting No Ads, No Analytics, and No Spying",
+                "Personalized welcome step that saves your name locally for the homepage greeting and receipt GUEST line",
+                "Updated app package ID to com.timecheck.app",
+                "Editable name preference inside Register settings",
+            ),
+        ),
+        ChangelogRelease(
             versionName = "1.0.9",
             versionCode = 10,
-            dateLabel = "Latest Release",
+            dateLabel = "Previous Release",
             highlights = listOf(
                 "Scheduled Auto-Backup to your chosen folder (Daily, Weekly, Bi-Weekly, or Monthly) in JSON or CSV",
                 "Cold Check Streak Freeze tasks — complete 60s Box Breathing, 5m Unplugged Pause, or a Mindful Check-In to freeze today without breaking your streak",

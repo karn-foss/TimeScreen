@@ -119,6 +119,8 @@ data class ReceiptPreferences(
     val autoBackupFormat: BackupFormat = BackupFormat.JSON,
     val lastAutoBackupMs: Long = 0L,
     val lastAutoBackupStatus: String? = null,
+    val onboardingCompleted: Boolean = false,
+    val userName: String = "",
 )
 
 @Immutable

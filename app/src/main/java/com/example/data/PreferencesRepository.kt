@@ -44,6 +44,8 @@ class PreferencesRepository(private val context: Context) {
         val AUTO_BACKUP_FORMAT = stringPreferencesKey("auto_backup_format")
         val LAST_AUTO_BACKUP_MS = longPreferencesKey("last_auto_backup_ms")
         val LAST_AUTO_BACKUP_STATUS = stringPreferencesKey("last_auto_backup_status")
+        val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        val USER_NAME = stringPreferencesKey("user_name")
     }
 
     val preferencesFlow: Flow<ReceiptPreferences> = context.receiptDataStore.data.map { prefs ->
@@ -74,6 +76,8 @@ class PreferencesRepository(private val context: Context) {
             },
             lastAutoBackupMs = prefs[Keys.LAST_AUTO_BACKUP_MS] ?: 0L,
             lastAutoBackupStatus = prefs[Keys.LAST_AUTO_BACKUP_STATUS]?.takeIf { it.isNotBlank() },
+            onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
+            userName = prefs[Keys.USER_NAME].orEmpty(),
         )
     }
 
@@ -220,6 +224,19 @@ class PreferencesRepository(private val context: Context) {
                 prefs[Keys.LAST_AUTO_BACKUP_STATUS] = status
             }
         }
+    }
+
+    suspend fun completeOnboarding(name: String) {
+        val cleaned = name.trim().take(24)
+        context.receiptDataStore.edit { prefs ->
+            prefs[Keys.ONBOARDING_COMPLETED] = true
+            prefs[Keys.USER_NAME] = cleaned
+        }
+    }
+
+    suspend fun setUserName(name: String) {
+        val cleaned = name.trim().take(24)
+        context.receiptDataStore.edit { it[Keys.USER_NAME] = cleaned }
     }
 
     private fun decodeLimits(raw: Set<String>?): Map<String, Int> {

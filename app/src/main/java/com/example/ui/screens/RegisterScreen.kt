@@ -112,6 +112,7 @@ fun RegisterScreen(
     preferences: ReceiptPreferences,
     resolveAppLabel: (String) -> String,
     onBudgetChange: (Int) -> Unit,
+    onUserNameChange: (String) -> Unit,
     onHeaderTitleChange: (String) -> Unit,
     onDurationFormatChange: (DurationFormat) -> Unit,
     onReceiptThemeChange: (ReceiptThemeStyle) -> Unit,
@@ -139,6 +140,7 @@ fun RegisterScreen(
     val palette = LocalReceiptPalette.current
     val context = LocalContext.current
     var showTitleDialog by remember { mutableStateOf(false) }
+    var showNameDialog by remember { mutableStateOf(false) }
     var showHiddenSheet by remember { mutableStateOf(false) }
     var showLimitsSheet by remember { mutableStateOf(false) }
     var showThemeSheet by remember { mutableStateOf(false) }
@@ -353,6 +355,39 @@ fun RegisterScreen(
                     title = stringResource(R.string.setting_section_receipt),
                     modifier = Modifier.widthIn(max = 560.dp),
                 ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .clickable { showNameDialog = true }
+                            .padding(vertical = 8.dp)
+                            .testTag("edit_user_name_row"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.setting_user_name),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = palette.ink,
+                            )
+                            Text(
+                                text = preferences.userName.ifBlank {
+                                    stringResource(R.string.setting_user_name_empty)
+                                },
+                                style = ReceiptTextStyles.Meta,
+                                color = if (preferences.userName.isBlank()) palette.inkFaint else palette.inkMuted,
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Outlined.Edit,
+                            contentDescription = stringResource(R.string.setting_user_name),
+                            tint = palette.inkMuted,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+
+                    ReceiptDashedDivider(color = palette.rule.copy(alpha = 0.55f))
+
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1137,6 +1172,46 @@ fun RegisterScreen(
 
             item { Spacer(modifier = Modifier.height(14.dp)) }
         }
+    }
+
+    if (showNameDialog) {
+        var draft by remember(preferences.userName) {
+            mutableStateOf(preferences.userName)
+        }
+        AlertDialog(
+            onDismissRequest = { showNameDialog = false },
+            containerColor = palette.paper,
+            titleContentColor = palette.ink,
+            textContentColor = palette.ink,
+            title = { Text(stringResource(R.string.setting_user_name)) },
+            text = {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { if (it.length <= 24) draft = it },
+                    singleLine = true,
+                    placeholder = { Text(stringResource(R.string.setting_user_name_hint)) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("user_name_input"),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onUserNameChange(draft)
+                        showNameDialog = false
+                    },
+                    modifier = Modifier.testTag("save_user_name_button"),
+                ) {
+                    Text(stringResource(R.string.action_save))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showNameDialog = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
     }
 
     if (showTitleDialog) {

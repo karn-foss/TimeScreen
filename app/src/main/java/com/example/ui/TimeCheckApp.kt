@@ -45,8 +45,10 @@ import com.example.R
 import com.example.data.AppTab
 import com.example.ui.components.SessionDetailSheet
 import com.example.ui.components.StreakFreezeSheet
+import com.example.ui.components.TabletopBackground
 import com.example.ui.screens.CheckScreen
 import com.example.ui.screens.LedgerScreen
+import com.example.ui.screens.OnboardingScreen
 import com.example.ui.screens.RegisterScreen
 import com.example.ui.screens.StreakScreen
 import com.example.ui.theme.TimeCheckTheme
@@ -109,7 +111,9 @@ fun TimeCheckApp(
     }
 
     // Return to primary Check tab when pressing system Back from secondary tabs
-    BackHandler(enabled = !state.isStreakPageOpen && state.selectedTab != AppTab.CHECK) {
+    BackHandler(
+        enabled = state.preferences.onboardingCompleted && !state.isStreakPageOpen && state.selectedTab != AppTab.CHECK
+    ) {
         viewModel.selectTab(AppTab.CHECK)
     }
 
@@ -117,6 +121,19 @@ fun TimeCheckApp(
         receiptThemeStyle = state.preferences.receiptThemeStyle,
         appThemeMode = state.preferences.appThemeMode,
     ) {
+        if (!state.isPreferencesLoaded) {
+            TabletopBackground(modifier = Modifier.fillMaxSize()) {}
+            return@TimeCheckTheme
+        }
+
+        if (!state.preferences.onboardingCompleted) {
+            OnboardingScreen(
+                onComplete = viewModel::completeOnboarding,
+                modifier = Modifier.fillMaxSize(),
+            )
+            return@TimeCheckTheme
+        }
+
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val useRail = maxWidth >= 600.dp
 
@@ -239,6 +256,7 @@ fun TimeCheckApp(
                                 preferences = state.preferences,
                                 resolveAppLabel = viewModel::resolveAppLabel,
                                 onBudgetChange = viewModel::setDailyBudgetMinutes,
+                                onUserNameChange = viewModel::setUserName,
                                 onHeaderTitleChange = viewModel::setHeaderTitle,
                                 onDurationFormatChange = viewModel::setDurationFormat,
                                 onReceiptThemeChange = viewModel::setReceiptThemeStyle,

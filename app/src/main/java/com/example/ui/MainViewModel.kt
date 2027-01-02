@@ -74,6 +74,7 @@ data class MainUiState(
     val ledgerMonths: List<MonthlyLedgerSummary> = emptyList(),
     val archivedDaysCount: Int = 0,
     val isLoadingLedger: Boolean = false,
+    val isPreferencesLoaded: Boolean = false,
     val preferences: ReceiptPreferences = ReceiptPreferences(),
     val selectedDetailItem: AppUsageLineItem? = null,
 )
@@ -125,7 +126,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 lastFrozenSig = prefs.frozenDateKeys
 
                 val budgetChanged = _uiState.value.preferences.dailyBudgetMinutes != prefs.dailyBudgetMinutes
-                _uiState.update { it.copy(preferences = prefs) }
+                _uiState.update { it.copy(preferences = prefs, isPreferencesLoaded = true) }
 
                 if (prefs.dailyNotificationEnabled && lastNotifEnabled != true) {
                     DailyBillScheduler.scheduleDaily22(application)
@@ -328,6 +329,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setHeaderTitle(title: String) {
         viewModelScope.launch { prefsRepo.setHeaderTitle(title) }
+    }
+
+    fun completeOnboarding(name: String) {
+        viewModelScope.launch { prefsRepo.completeOnboarding(name) }
+    }
+
+    fun setUserName(name: String) {
+        viewModelScope.launch { prefsRepo.setUserName(name) }
     }
 
     fun setDurationFormat(format: DurationFormat) {

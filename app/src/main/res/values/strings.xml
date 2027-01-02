@@ -410,4 +410,35 @@
     <string name="widget_sq_gaming_desc">Compact 2×2 neon HUD cube with XP cap bar and scrollable app list.</string>
     <string name="widget_sq_retro_label">TimeCheck 2×2 Retro</string>
     <string name="widget_sq_retro_desc">Compact 2×2 retro diner stub with cap bar, dark mode, and scrollable apps.</string>
+
+    <!-- First-Install Onboarding & Personalization -->
+    <string name="onboarding_step_fmt">STEP %1$d OF 2</string>
+    <string name="onboarding_privacy_subtitle">PRIVACY GUARANTEE</string>
+    <string name="onboarding_privacy_stamp">PRIVATE BY DESIGN</string>
+    <string name="onboarding_privacy_title">Your Screen Time Stays Yours</string>
+    <string name="onboarding_privacy_body">Built like a paper receipt — printed locally, read by you alone, and never sent anywhere.</string>
+    <string name="onboarding_pledge_no_ads_title">NO ADS</string>
+    <string name="onboarding_pledge_no_ads_desc">Zero banners, pop-ups, or sponsored apps.</string>
+    <string name="onboarding_pledge_no_analytics_title">NO ANALYTICS</string>
+    <string name="onboarding_pledge_no_analytics_desc">Zero telemetry, tracking SDKs, or cloud pings.</string>
+    <string name="onboarding_pledge_no_spying_title">NO SPYING</string>
+    <string name="onboarding_pledge_no_spying_desc">No accounts, no internet permission, 100% on-device.</string>
+    <string name="onboarding_pledge_zero">NONE</string>
+    <string name="onboarding_privacy_footnote">NO INTERNET PERMISSION · 100% LOCAL STORAGE</string>
+    <string name="onboarding_continue">Continue</string>
+    <string name="onboarding_name_subtitle">PERSONALIZE YOUR CHECK</string>
+    <string name="onboarding_name_title">What should we call you?</string>
+    <string name="onboarding_name_body">Your name appears on your homepage greeting and daily receipt header. Stored strictly on this device.</string>
+    <string name="onboarding_name_label">Your name</string>
+    <string name="onboarding_name_hint">e.g. Alex</string>
+    <string name="onboarding_guest_preview">GUEST: %1$s</string>
+    <string name="onboarding_guest_placeholder">YOU</string>
+    <string name="onboarding_finish">Open My Check</string>
+    <string name="onboarding_skip">Skip for now</string>
+    <string name="home_greeting_fmt">Hello, %1$s</string>
+    <string name="home_greeting_sub">Here\'s your daily screen time check</string>
+    <string name="receipt_guest_label">GUEST</string>
+    <string name="setting_user_name">Your Name</string>
+    <string name="setting_user_name_empty">Not set · Tap to add your name</string>
+    <string name="setting_user_name_hint">e.g. Alex</string>
 </resources>
